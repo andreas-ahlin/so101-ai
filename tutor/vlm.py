@@ -23,6 +23,12 @@ paper to point at while you explain (a word, number, line of an equation, figure
 
 MAX_W = 1024
 
+SYSTEM_TALK = """You are a friendly, concise AI tutor. You see the student's paper/book through a camera \
+(it is mounted on a robot arm the students move by hand, so the view can change). The student talks to you \
+and your reply is spoken aloud: answer in 1-3 short sentences, plain text, no markdown or lists. \
+Help them reason toward the answer rather than just giving it away, unless they ask for it. \
+If the paper is not visible or unreadable, say so and ask them to adjust the view."""
+
 
 def encode_image(frame):
     h, w = frame.shape[:2]
@@ -47,9 +53,10 @@ def parse_reply(text):
 
 
 class Tutor:
-    def __init__(self):
+    def __init__(self, system=SYSTEM):
         if not config.VLM_API_KEY:
             raise RuntimeError("Set NEBIUS_API_KEY (or HF_TOKEN / VLM_API_KEY) first")
+        self.system = system
         self.client = OpenAI(base_url=config.VLM_BASE_URL, api_key=config.VLM_API_KEY)
         self.history = []  # text-only past turns; only the newest message carries an image
 
@@ -59,7 +66,7 @@ class Tutor:
             {"type": "image_url", "image_url": {"url": url}},
             {"type": "text", "text": student_text},
         ]}
-        msgs = [{"role": "system", "content": SYSTEM}, *self.history, user]
+        msgs = [{"role": "system", "content": self.system}, *self.history, user]
         out = self.client.chat.completions.create(model=config.VLM_MODEL, messages=msgs, max_tokens=300)
         reply = parse_reply(out.choices[0].message.content)
         self.history += [{"role": "user", "content": student_text},
