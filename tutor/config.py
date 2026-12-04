@@ -19,3 +19,6 @@ VLM_API_KEY = os.getenv("VLM_API_KEY", _key)
 VLM_MODEL = os.getenv("VLM_MODEL", _model)
 
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small.en")  # runs locally on CPU
+
+TTS_VOICE = os.getenv("TTS_VOICE", "Samantha")  # macOS voice; `say -v ?` lists them
+WHISPER_LANG = os.getenv("WHISPER_LANG", "en")

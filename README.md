@@ -20,22 +20,14 @@ make cameras             # pick CAMERA_INDEX
 Safety: keep a hand near the power supply; start policies with the arm in a clear workspace.
 
 
-## AI tutor (camera + VLM + voice + arm)
+## AI tutor (live voice + camera + VLM, you steer the arm)
 
-The arm acts as a tutor: the VLM looks at the paper through the wrist camera, talks to the student, points at things with the arm, and high-fives correct answers.
+You move the leader arm; the follower mirrors it. The VLM sees the wrist camera, listens hands-free and answers out loud, streaming sentence by sentence.
 
 ```
-export NEBIUS_API_KEY=...            # never commit keys; or HF_TOKEN=hf_...
-PYTHONPATH=. .venv/bin/python scripts/list_models.py      # pick a vision model, set VLM_MODEL if needed
-PYTHONPATH=. .venv/bin/python scripts/run_tutor.py --no-arm   # voice + vision only, arm stays still
+# put NEBIUS_API_KEY in .env (git-ignored); never commit keys
+make models     # list models on your endpoint (default: google/gemma-3-27b-it)
+make copilot    # arm mirroring + camera window + live voice (q in the window quits)
 ```
-
-One-time teaching (you move the leader arm, the follower mirrors; Enter saves):
-```
-PYTHONPATH=. .venv/bin/python scripts/teach.py pose look        # camera sees the paper
-PYTHONPATH=. .venv/bin/python scripts/teach.py pose rest
-PYTHONPATH=. .venv/bin/python scripts/teach.py pointing         # click 4 paper corners, then hover the tip over each
-PYTHONPATH=. .venv/bin/python scripts/teach.py motion high_five
-PYTHONPATH=. .venv/bin/python scripts/run_tutor.py
-```
-Speech-to-text runs locally (faster-whisper); text-to-speech uses macOS `say`.
+Speech-to-text is local (faster-whisper; first run downloads ~480 MB), text-to-speech is macOS `say` (voice via `TTS_VOICE`).
+`scripts/teach.py` and `tutor/pointing.py` hold an unused experiment for AI-driven pointing and high fives.

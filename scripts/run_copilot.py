@@ -3,7 +3,7 @@
   export NEBIUS_API_KEY=...
   PYTHONPATH=. .venv/bin/python scripts/run_copilot.py [--no-arm]
 
-Voice: press Enter in the terminal to start talking, Enter again to send. 'q' in the video window quits.
+Voice is hands-free: just talk, and pause when you're done. The tutor mutes its mic while it speaks. 'q' in the video window quits.
 """
 import sys
 import threading
@@ -39,18 +39,45 @@ def arm_loop():
 
 
 def talk_loop(cam, tutor):
-    voice.say("Hi! Show me what you're working on and ask me anything.")
-    while not stop.is_set():
-        try:
-            text = voice.listen()
-            if not text:
-                continue
-            print("You:", text)
-            reply = tutor.respond(text, cam.frame())["speech"]
-            print("Tutor:", reply)
-            voice.say(reply)
-        except Exception as e:  # keep the session alive on network/ASR hiccups
-            print("Error:", e)
+    speaker, listener = voice.Speaker(), voice.Listener()
+    print("Loading speech model...")
+    voice.load_whisper()
+    listener.start()
+    speaker.say("Hi! Show me what you're working on and just start talking.")
+    speaker.wait()
+    listener.unmute()
+    print("Listening (just talk)...")
+    try:
+        while not stop.is_set():
+            audio = listener.next_utterance(stop)
+            if audio is None:
+                break
+            listener.mute()  # don't hear ourselves while thinking/speaking
+            try:
+                text = voice.transcribe(audio)
+                print(f"You ({len(audio) / voice.RATE:.1f}s): {text!r}")
+                if len(text) < 2:
+                    continue
+                t0 = time.time()
+                first = True
+
+                def timed(pieces):
+                    nonlocal first
+                    for p in pieces:
+                        if first:
+                            print(f"  (first words after {time.time() - t0:.1f}s)")
+                            first = False
+                        yield p
+
+                reply = speaker.say_stream(timed(tutor.stream(text, cam.frame())))
+                print("Tutor:", reply)
+                speaker.wait()
+            except Exception as e:  # keep the session alive on network/ASR hiccups
+                print("Error:", e)
+            finally:
+                listener.unmute()
+    finally:
+        listener.stop()
 
 
 def main():

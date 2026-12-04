@@ -76,3 +76,24 @@ class Tutor:
         if reply["point"]:  # back to original frame pixels
             reply["point"] = (reply["point"][0] / scale, reply["point"][1] / scale)
         return reply
+
+    def stream(self, student_text, frame):
+        """Yield the plain-text reply in small pieces as the model generates it."""
+        url, _, _ = encode_image(frame)
+        user = {"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": url}},
+            {"type": "text", "text": student_text},
+        ]}
+        msgs = [{"role": "system", "content": self.system}, *self.history, user]
+        full = []
+        try:
+            for chunk in self.client.chat.completions.create(
+                    model=config.VLM_MODEL, messages=msgs, max_tokens=300, stream=True):
+                piece = chunk.choices[0].delta.content if chunk.choices else None
+                if piece:
+                    full.append(piece)
+                    yield piece
+        finally:
+            self.history += [{"role": "user", "content": student_text},
+                             {"role": "assistant", "content": "".join(full)}]
+            self.history = self.history[-12:]
