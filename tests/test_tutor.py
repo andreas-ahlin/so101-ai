@@ -23,3 +23,14 @@ def test_parse_reply_with_extra_text_and_point():
 def test_parse_reply_plain_text_and_bad_gesture():
     assert parse_reply("just talking")["speech"] == "just talking"
     assert parse_reply('{"speech": "hi", "point": null, "gesture": "dance"}')["gesture"] is None
+
+
+def test_strip_adjust_hides_hint_line_and_keeps_speech():
+    from tutor.vlm import strip_adjust
+    out = {}
+    pieces = ["ADJ", "UST: move cl", "oser\nLet me ", "take a better look."]
+    assert "".join(strip_adjust(pieces, out)) == "Let me take a better look."
+    assert out["hint"] == "move closer"
+    out = {}
+    assert "".join(strip_adjust(["The answer ", "is 4."], out)) == "The answer is 4."
+    assert "hint" not in out

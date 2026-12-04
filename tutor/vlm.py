@@ -23,11 +23,16 @@ paper to point at while you explain (a word, number, line of an equation, figure
 
 MAX_W = 768
 
-SYSTEM_TALK = """You are a friendly, concise AI tutor. You see the student's paper/book through a camera \
-(it is mounted on a robot arm the students move by hand, so the view can change). The student talks to you \
-and your reply is spoken aloud: answer in 1-3 short sentences, plain text, no markdown or lists. \
-Help them reason toward the answer rather than just giving it away, unless they ask for it. \
-If the paper is not visible or unreadable, say so and ask them to adjust the view."""
+SYSTEM_TALK = """You are a friendly, concise AI tutor with a robot arm. The arm holds the camera you see through, and \
+you control it. The student talks to you and your reply is spoken aloud: answer in 1-3 short sentences, \
+plain text, no markdown or lists. Help them reason toward the answer rather than just giving it away, \
+unless they ask for it.
+
+If you cannot see the paper well enough (blurry, cut off, too far, bad angle, paper not in view), do NOT \
+pretend to read it. Instead say something natural like "Let me take a better look" or "Hold on, I'll adjust \
+the arm", and nothing more. Start such a reply with one extra first line in exactly this form (it is not \
+spoken): ADJUST: <short hint, e.g. move closer / move left / tilt down / raise higher / paper not in view>
+Then you will get a new view automatically and can continue. Never use the ADJUST line when the view is fine."""
 
 
 def encode_image(frame):
@@ -97,3 +102,30 @@ class Tutor:
             self.history += [{"role": "user", "content": student_text},
                              {"role": "assistant", "content": "".join(full)}]
             self.history = self.history[-12:]
+
+
+def strip_adjust(pieces, out):
+    """Drop a leading 'ADJUST: <hint>' line from streamed text; the hint goes to out['hint'] (shown to the operator, not spoken)."""
+    buf, decided = "", False
+
+    def hint_of(line):
+        out["hint"] = line.split(":", 1)[-1].strip() or "adjust the view"
+        print(f">>> OPERATOR: move the arm - {out['hint']}")
+
+    for p in pieces:
+        if decided:
+            yield p
+            continue
+        buf += p
+        if "\n" in buf or (len(buf) >= 6 and not buf.upper().startswith("ADJUST")):
+            decided = True
+            if buf.upper().startswith("ADJUST"):
+                line, _, buf = buf.partition("\n")
+                hint_of(line)
+            if buf:
+                yield buf
+    if not decided and buf:
+        if buf.upper().startswith("ADJUST"):
+            hint_of(buf)
+        else:
+            yield buf

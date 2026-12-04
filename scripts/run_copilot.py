@@ -15,7 +15,7 @@ from tutor import voice
 from tutor.arm import Bus, Follower
 from tutor.camera import Camera
 from tutor.config import LEADER_PORT
-from tutor.vlm import SYSTEM_TALK, Tutor
+from tutor.vlm import SYSTEM_TALK, Tutor, strip_adjust
 
 stop = threading.Event()
 
@@ -38,6 +38,29 @@ def arm_loop():
         print("Follower torque released.")
 
 
+ADJUST_WAIT_SECONDS = 6
+MAX_AUTO_RETRIES = 2
+RELOOK = "(The arm has moved. Look at the new view and continue helping with what the student asked.)"
+
+
+def answer(text, speaker, cam, tutor):
+    """Stream the tutor's reply aloud. Returns the operator hint if the tutor asked for a better view."""
+    t0, out, first = time.time(), {}, True
+
+    def timed(pieces):
+        nonlocal first
+        for p in pieces:
+            if first:
+                print(f"  (first words after {time.time() - t0:.1f}s)")
+                first = False
+            yield p
+
+    reply = speaker.say_stream(strip_adjust(timed(tutor.stream(text, cam.frame())), out))
+    print("Tutor:", reply)
+    speaker.wait()
+    return out.get("hint")
+
+
 def talk_loop(cam, tutor):
     speaker, listener = voice.Speaker(), voice.Listener()
     print("Loading speech model...")
@@ -58,20 +81,12 @@ def talk_loop(cam, tutor):
                 print(f"You ({len(audio) / voice.RATE:.1f}s): {text!r}")
                 if len(text) < 2:
                     continue
-                t0 = time.time()
-                first = True
-
-                def timed(pieces):
-                    nonlocal first
-                    for p in pieces:
-                        if first:
-                            print(f"  (first words after {time.time() - t0:.1f}s)")
-                            first = False
-                        yield p
-
-                reply = speaker.say_stream(timed(tutor.stream(text, cam.frame())))
-                print("Tutor:", reply)
-                speaker.wait()
+                hint = answer(text, speaker, cam, tutor)
+                for _ in range(MAX_AUTO_RETRIES):  # tutor asked for a better view: wait for the arm to move, look again
+                    if hint is None:
+                        break
+                    time.sleep(ADJUST_WAIT_SECONDS)
+                    hint = answer(RELOOK, speaker, cam, tutor)
             except Exception as e:  # keep the session alive on network/ASR hiccups
                 print("Error:", e)
             finally:
