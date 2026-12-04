@@ -1,3 +1,6 @@
+faster-whisper==1.2.1
 feetech-servo-sdk==1.0.0
 lerobot==0.7.0
+openai==3.63.0
 opencv-python==5.1.0.95
+sounddevice==0.5.6

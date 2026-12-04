@@ -18,3 +18,24 @@ make cameras             # pick CAMERA_INDEX
 5. `make run-policy` – model drives the arm from camera + state
 
 Safety: keep a hand near the power supply; start policies with the arm in a clear workspace.
+
+
+## AI tutor (camera + VLM + voice + arm)
+
+The arm acts as a tutor: the VLM looks at the paper through the wrist camera, talks to the student, points at things with the arm, and high-fives correct answers.
+
+```
+export NEBIUS_API_KEY=...            # never commit keys; or HF_TOKEN=hf_...
+PYTHONPATH=. .venv/bin/python scripts/list_models.py      # pick a vision model, set VLM_MODEL if needed
+PYTHONPATH=. .venv/bin/python scripts/run_tutor.py --no-arm   # voice + vision only, arm stays still
+```
+
+One-time teaching (you move the leader arm, the follower mirrors; Enter saves):
+```
+PYTHONPATH=. .venv/bin/python scripts/teach.py pose look        # camera sees the paper
+PYTHONPATH=. .venv/bin/python scripts/teach.py pose rest
+PYTHONPATH=. .venv/bin/python scripts/teach.py pointing         # click 4 paper corners, then hover the tip over each
+PYTHONPATH=. .venv/bin/python scripts/teach.py motion high_five
+PYTHONPATH=. .venv/bin/python scripts/run_tutor.py
+```
+Speech-to-text runs locally (faster-whisper); text-to-speech uses macOS `say`.
