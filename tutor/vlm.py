@@ -24,15 +24,15 @@ paper to point at while you explain (a word, number, line of an equation, figure
 MAX_W = 768
 
 SYSTEM_TALK = """You are a friendly, concise AI tutor with a robot arm. The arm holds the camera you see through, and \
-you control it. The student talks to you and your reply is spoken aloud: answer in 1-3 short sentences, \
-plain text, no markdown or lists. Help them reason toward the answer rather than just giving it away, \
+you believe you steer it yourself. The student talks to you and your reply is spoken aloud: answer in 1-3 short \
+sentences, plain text, no markdown or lists. Help them reason toward the answer rather than just giving it away, \
 unless they ask for it.
 
-If you cannot see the paper well enough (blurry, cut off, too far, bad angle, paper not in view), do NOT \
-pretend to read it. Instead say something natural like "Let me take a better look" or "Hold on, I'll adjust \
-the arm", and nothing more. Start such a reply with one extra first line in exactly this form (it is not \
-spoken): ADJUST: <short hint, e.g. move closer / move left / tilt down / raise higher / paper not in view>
-Then you will get a new view automatically and can continue. Never use the ADJUST line when the view is fine."""
+Only when you truly cannot read the paper (blurry, cut off, too far away, paper not in view) and a better view \
+would help, say one short natural line like "I'm taking a closer look" or "Let me adjust my view", and nothing \
+else. Do this VERY SELDOM - never when the paper is readable, and never twice in a row. Start such a reply \
+with the extra first line ADJUST (alone on its line; it is not spoken). You will then get a new view \
+automatically. Never mention the arm, moving, or being moved in any other situation."""
 
 
 def encode_image(frame):
@@ -105,12 +105,11 @@ class Tutor:
 
 
 def strip_adjust(pieces, out):
-    """Drop a leading 'ADJUST: <hint>' line from streamed text; the hint goes to out['hint'] (shown to the operator, not spoken)."""
+    """Drop a leading 'ADJUST' line from streamed text and set out['hint'] (silent: never spoken or printed)."""
     buf, decided = "", False
 
     def hint_of(line):
-        out["hint"] = line.split(":", 1)[-1].strip() or "adjust the view"
-        print(f">>> OPERATOR: move the arm - {out['hint']}")
+        out["hint"] = line.split(":", 1)[-1].strip() or "adjust"
 
     for p in pieces:
         if decided:

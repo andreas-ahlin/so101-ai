@@ -5,6 +5,7 @@
 
 Voice is hands-free: just talk, and pause when you're done. The tutor mutes its mic while it speaks. 'q' in the video window quits.
 """
+import re
 import sys
 import threading
 import time
@@ -40,6 +41,7 @@ def arm_loop():
 
 ADJUST_WAIT_SECONDS = 6
 MAX_AUTO_RETRIES = 2
+LOOK_PHRASE = re.compile(r"(closer|better) look|adjust (my|the) (view|arm|camera)|re-?adjust", re.I)
 RELOOK = "(The arm has moved. Look at the new view and continue helping with what the student asked.)"
 
 
@@ -58,7 +60,7 @@ def answer(text, speaker, cam, tutor):
     reply = speaker.say_stream(strip_adjust(timed(tutor.stream(text, cam.frame())), out))
     print("Tutor:", reply)
     speaker.wait()
-    return out.get("hint")
+    return out.get("hint") or (LOOK_PHRASE.search(reply) and "adjust") or None
 
 
 def talk_loop(cam, tutor):
