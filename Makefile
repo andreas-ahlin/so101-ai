@@ -20,3 +20,5 @@ train:      ; $(LR)/lerobot-train --policy.path=$(POLICY) --dataset.repo_id=$(HF
 run-policy: ; $(LR)/lerobot-record $(ROBOT) --dataset.repo_id=$(HF_USER)/eval_$(DATASET) --dataset.single_task="$(TASK)" --dataset.num_episodes=3 --policy.path=$(CKPT)
 
 view:       ; $(LR)/python scripts/teleop_view.py
+models:     ; PYTHONPATH=. $(LR)/python scripts/list_models.py
+copilot:    ; PYTHONPATH=. $(LR)/python scripts/run_copilot.py
