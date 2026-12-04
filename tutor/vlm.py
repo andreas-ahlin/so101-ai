@@ -21,7 +21,7 @@ paper to point at while you explain (a word, number, line of an equation, figure
 - "gesture": "high_five" ONLY when the student has just done something correct. Otherwise null.
 - If the paper is not visible or the work is unreadable, say so and ask them to adjust it."""
 
-MAX_W = 1024
+MAX_W = 768
 
 SYSTEM_TALK = """You are a friendly, concise AI tutor. You see the student's paper/book through a camera \
 (it is mounted on a robot arm the students move by hand, so the view can change). The student talks to you \

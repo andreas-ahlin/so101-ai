@@ -18,7 +18,13 @@ VLM_BASE_URL = os.getenv("VLM_BASE_URL", _base)
 VLM_API_KEY = os.getenv("VLM_API_KEY", _key)
 VLM_MODEL = os.getenv("VLM_MODEL", _model)
 
-WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small.en")  # runs locally on CPU
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small.en")  # local CPU; "base.en" is ~3x faster but less accurate (needs a download)
 
 TTS_VOICE = os.getenv("TTS_VOICE", "Samantha")  # macOS voice; `say -v ?` lists them
 WHISPER_LANG = os.getenv("WHISPER_LANG", "en")
+
+_models = os.path.join(os.path.dirname(DATA_DIR), "models")
+KOKORO_MODEL = os.path.join(_models, "kokoro-v1.0.onnx")
+KOKORO_VOICES = os.path.join(_models, "voices-v1.0.bin")
+KOKORO_VOICE = os.getenv("KOKORO_VOICE", "af_heart")  # e.g. af_bella, af_nicole, am_adam, bf_emma
+KOKORO_SPEED = float(os.getenv("KOKORO_SPEED", "1.1"))

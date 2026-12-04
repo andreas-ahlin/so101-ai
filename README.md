@@ -29,5 +29,10 @@ You move the leader arm; the follower mirrors it. The VLM sees the wrist camera,
 make models     # list models on your endpoint (default: google/gemma-3-27b-it)
 make copilot    # arm mirroring + camera window + live voice (q in the window quits)
 ```
-Speech-to-text is local (faster-whisper; first run downloads ~480 MB), text-to-speech is macOS `say` (voice via `TTS_VOICE`).
+Speech-to-text is local (faster-whisper; first run downloads ~480 MB), text-to-speech is Kokoro (local neural voice; change with `KOKORO_VOICE`, e.g. af_bella, am_adam, bf_emma), falling back to macOS `say` if the model files are missing. Download them once into `models/` (git-ignored):
+```
+mkdir -p models && cd models
+curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+```
 `scripts/teach.py` and `tutor/pointing.py` hold an unused experiment for AI-driven pointing and high fives.

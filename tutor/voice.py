@@ -1,5 +1,6 @@
-"""Speech I/O: always-on mic with voice-activity detection, local Whisper STT, macOS `say` TTS."""
+"""Speech I/O: always-on mic with voice-activity detection, local Whisper STT, Kokoro or macOS `say` TTS."""
 import collections
+import os
 import queue
 import re
 import subprocess
@@ -38,7 +39,7 @@ class Listener:
     """Yields complete utterances (float32 audio) as the user speaks, hands-free."""
 
     START_BLOCKS = 3      # ~90 ms of loud audio starts an utterance
-    END_SILENCE = 27      # ~0.8 s of quiet ends it
+    END_SILENCE = 20      # ~0.6 s of quiet ends it
     MIN_BLOCKS = 13       # ignore blips shorter than ~0.4 s
     MAX_BLOCKS = 1000     # 30 s cap
 
@@ -101,20 +102,43 @@ class Listener:
 
 
 class Speaker:
-    """Speaks sentences in order on a background thread while later ones are still being generated."""
+    """Speaks sentences in order. Kokoro (local neural TTS) when its model files exist, else macOS `say`.
+    Synthesis and playback run on separate threads so the next sentence is ready as one finishes."""
 
-    def __init__(self, voice=config.TTS_VOICE):
-        self.voice = voice
-        self.q = queue.Queue()
-        threading.Thread(target=self._run, daemon=True).start()
+    def __init__(self):
+        self.kokoro = None
+        if os.path.exists(config.KOKORO_MODEL) and os.path.exists(config.KOKORO_VOICES):
+            from kokoro_onnx import Kokoro
+            self.kokoro = Kokoro(config.KOKORO_MODEL, config.KOKORO_VOICES)
+            self.kokoro.create("Hello.", voice=config.KOKORO_VOICE, lang="en-us")  # warm up
+        self.q = queue.Queue()      # text -> synth
+        self.play_q = queue.Queue()  # audio -> speakers
+        threading.Thread(target=self._synth, daemon=True).start()
+        threading.Thread(target=self._play, daemon=True).start()
 
-    def _run(self):
+    def _synth(self):
         while True:
             text = self.q.get()
             try:
-                subprocess.run(["say", "-v", self.voice, text], check=False)
+                if self.kokoro:
+                    audio, sr = self.kokoro.create(text, voice=config.KOKORO_VOICE,
+                                                   speed=config.KOKORO_SPEED, lang="en-us")
+                    self.play_q.put((audio, sr))
+                else:
+                    subprocess.run(["say", "-v", config.TTS_VOICE, text], check=False)
+            except Exception as e:
+                print("TTS error:", e)
             finally:
                 self.q.task_done()
+
+    def _play(self):
+        while True:
+            audio, sr = self.play_q.get()
+            try:
+                sd.play(audio, sr)
+                sd.wait()
+            finally:
+                self.play_q.task_done()
 
     def say(self, text):
         text = clean_for_speech(text)
@@ -138,3 +162,4 @@ class Speaker:
 
     def wait(self):
         self.q.join()
+        self.play_q.join()
