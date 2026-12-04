@@ -27,7 +27,7 @@ You move the leader arm; the follower mirrors it. The VLM sees the wrist camera,
 ```
 # put NEBIUS_API_KEY in .env (git-ignored); never commit keys
 make models     # list models on your endpoint (default: google/gemma-3-27b-it)
-make copilot    # arm mirroring + camera window + live voice (q in the window quits)
+make copilot    # arm mirroring + camera window + scripted study session (tutor/session.py); q in the window quits
 ```
 Speech-to-text is local (faster-whisper; first run downloads ~480 MB), text-to-speech is Kokoro (local neural voice; change with `KOKORO_VOICE`, e.g. af_bella, am_adam, bf_emma), falling back to macOS `say` if the model files are missing. Download them once into `models/` (git-ignored):
 ```

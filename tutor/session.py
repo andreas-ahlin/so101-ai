@@ -1,0 +1,100 @@
+"""The scripted tutoring session. The human steers the arm; the tutor acts as if it does.
+
+quiet -> greeting -> find face -> "How are you doing today?" -> "What do you want to study today?"
+-> (has textbook) find open book, wait 3 s -> "I have read your theory, where to begin?"
+-> find paper, "write the question down" -> tutor until SOLVED -> find face -> "high five!" -> quiet.
+"""
+import re
+import time
+
+from .vlm import SYSTEM_TUTOR, strip_adjust
+
+GREETING = re.compile(r"\b(hi|hello|hey|hej|yo|good (morning|afternoon|evening))\b", re.I)
+HAS_BOOK = re.compile(r"\b(text ?books?|books?)\b", re.I)
+LOOK_PHRASE = re.compile(r"(closer|better) look|adjust (my|the) (view|arm|camera)|re-?adjust", re.I)
+RELOOK = "(My view has changed. Look at the new view and continue helping with the question.)"
+
+FACE_Q = "Is a person's face clearly visible in this image?"
+BOOK_Q = "Is an open book showing pages of printed text visible in this image?"
+PAPER_Q = "Is a sheet of paper or a notebook page that can be written on visible in this image?"
+
+POLL_SECONDS = 1.5
+SEARCH_TIMEOUT = 90  # carry on anyway after this long, so the demo never stalls
+BOOK_SETTLE_SECONDS = 3
+ADJUST_WAIT_SECONDS = 6
+MAX_AUTO_RETRIES = 2
+
+
+class Session:
+    def __init__(self, cam, tutor, io, stop, sleep=time.sleep):
+        """io needs: say(text), say_stream(pieces)->str, hear()->str (blocks, may return None on stop)."""
+        self.cam, self.tutor, self.io, self.stop, self.sleep = cam, tutor, io, stop, sleep
+        self.topic = self.start_point = ""
+
+    def find(self, question, confirmations=1):
+        """Wait (as the operator moves the arm) until the VLM sees `question`; True if seen."""
+        t0, streak = time.time(), 0
+        while not self.stop.is_set() and time.time() - t0 < SEARCH_TIMEOUT:
+            streak = streak + 1 if self.tutor.sees(self.cam.frame(), question) else 0
+            if streak >= confirmations:
+                return True
+            self.sleep(POLL_SECONDS)
+        return False
+
+    def wait_for(self, pattern):
+        while not self.stop.is_set():
+            text = self.io.hear()
+            if text is None:
+                return None
+            if pattern.search(text):
+                return text
+
+    def answer(self, text):
+        out = {}
+        reply = self.io.say_stream(strip_adjust(self.tutor.stream(text, self.cam.frame()), out))
+        looked = out.get("hint") or (LOOK_PHRASE.search(reply) and "adjust")
+        return bool(out.get("solved")), bool(looked)
+
+    def tutoring(self):
+        self.tutor.system = (SYSTEM_TUTOR + f"\nContext: the student wants to study: {self.topic}. "
+                             f"They chose to begin with: {self.start_point}.")
+        while not self.stop.is_set():
+            text = self.io.hear()
+            if text is None:
+                return
+            solved, looked = self.answer(text)
+            for _ in range(MAX_AUTO_RETRIES):
+                if solved or not looked:
+                    break
+                self.sleep(ADJUST_WAIT_SECONDS)
+                solved, looked = self.answer(RELOOK)
+            if solved:
+                return
+
+    def run(self):
+        if self.wait_for(GREETING) is None:                       # quiet until greeted
+            return
+        self.find(FACE_Q, confirmations=2)                        # operator raises the camera
+        self.io.say("How are you doing today?")
+        if self.io.hear() is None:
+            return
+        self.io.say("What do you want to study today?")
+        while True:
+            reply = self.io.hear()
+            if reply is None:
+                return
+            self.topic = f"{self.topic} {reply}".strip()
+            if HAS_BOOK.search(reply):
+                break
+            self.io.say("Do you have a textbook with you?")
+        self.find(BOOK_Q, confirmations=2)                        # operator finds the open book
+        self.sleep(BOOK_SETTLE_SECONDS)
+        self.io.say("Great, I have read your theory, where do you want to begin?")
+        self.start_point = self.io.hear() or ""
+        self.find(PAPER_Q, confirmations=2)                       # operator finds the paper
+        self.io.say("Please write the question down on your paper.")
+        self.tutoring()
+        if self.stop.is_set():
+            return
+        self.find(FACE_Q, confirmations=2)                        # operator looks back up
+        self.io.say("Good job, high five!")

@@ -34,3 +34,50 @@ def test_strip_adjust_hides_hint_line_and_keeps_speech():
     out = {}
     assert "".join(strip_adjust(["The answer ", "is 4."], out)) == "The answer is 4."
     assert "hint" not in out
+    out = {}
+    assert "".join(strip_adjust(["SOL", "VED\n"], out)) == ""
+    assert out["solved"] is True
+
+
+def test_full_session_follows_the_script():
+    import threading
+    from tutor.session import Session
+
+    class Cam:
+        def frame(self):
+            return None
+
+    class Tutor_:
+        system = ""
+
+        def __init__(self):
+            self.n = 0
+
+        def sees(self, frame, q):
+            return True
+
+        def stream(self, text, frame):
+            self.n += 1
+            yield "SOLVED\n" if self.n == 2 else "Try subtracting three first."
+
+    said, heard = [], iter(["hey there", "fine thanks", "I have a textbook", "chapter two", "x plus 3 is 5", "x is 2"])
+
+    class IO:
+        def say(self, t):
+            said.append(t)
+
+        def say_stream(self, pieces):
+            s = "".join(pieces)
+            said.append(s)
+            return s
+
+        def hear(self):
+            return next(heard, None)
+
+    import tutor.session as sess
+    sess.BOOK_SETTLE_SECONDS = 0
+    Session(Cam(), Tutor_(), IO(), threading.Event(), sleep=lambda s: None).run()
+    assert said == ["How are you doing today?", "What do you want to study today?",
+                    "Great, I have read your theory, where do you want to begin?",
+                    "Please write the question down on your paper.",
+                    "Try subtracting three first.", "", "Good job, high five!"]

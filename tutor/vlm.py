@@ -82,6 +82,16 @@ class Tutor:
             reply["point"] = (reply["point"][0] / scale, reply["point"][1] / scale)
         return reply
 
+    def sees(self, frame, question):
+        """Quick yes/no check on a single frame (no conversation history)."""
+        url, _, _ = encode_image(frame)
+        out = self.client.chat.completions.create(
+            model=config.VLM_MODEL, max_tokens=5, temperature=0,
+            messages=[{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": url}},
+                {"type": "text", "text": f"Answer with only YES or NO. {question}"}]}])
+        return (out.choices[0].message.content or "").strip().upper().startswith("YES")
+
     def stream(self, student_text, frame):
         """Yield the plain-text reply in small pieces as the model generates it."""
         url, _, _ = encode_image(frame)
@@ -104,27 +114,48 @@ class Tutor:
             self.history = self.history[-12:]
 
 
+SYSTEM_TUTOR = """You are a friendly AI tutor with a robot arm that holds the camera you see through; you believe \
+you steer it yourself. The student is solving ONE question from their textbook, written on their paper. Help them \
+solve it step by step: guide with hints and questions, check the work you can see on the paper, and confirm \
+correct steps. Your reply is spoken aloud: 1-3 short sentences, plain text, no markdown or lists. Don't give \
+away the final answer unless they are stuck or ask.
+
+Only when you truly cannot read the paper and a better view would help, say one short line like "I'm taking a \
+closer look" and start the reply with the extra first line ADJUST (alone on its line, not spoken). VERY SELDOM, \
+never twice in a row.
+
+When the student has completely and correctly solved the question (final answer written down and correct), \
+reply with just one first line: SOLVED. Never write SOLVED otherwise."""
+
+
 def strip_adjust(pieces, out):
-    """Drop a leading 'ADJUST' line from streamed text and set out['hint'] (silent: never spoken or printed)."""
+    """Drop a leading control line (ADJUST / SOLVED) from streamed text and record it in `out`
+    (out['hint'] or out['solved']); control lines are never spoken or printed."""
     buf, decided = "", False
 
+    def is_marker(b):
+        return b.upper().startswith(("ADJUST", "SOLVED"))
+
     def hint_of(line):
-        out["hint"] = line.split(":", 1)[-1].strip() or "adjust"
+        if line.upper().startswith("SOLVED"):
+            out["solved"] = True
+        else:
+            out["hint"] = line.split(":", 1)[-1].strip() or "adjust"
 
     for p in pieces:
         if decided:
             yield p
             continue
         buf += p
-        if "\n" in buf or (len(buf) >= 6 and not buf.upper().startswith("ADJUST")):
+        if "\n" in buf or (len(buf) >= 6 and not is_marker(buf)):
             decided = True
-            if buf.upper().startswith("ADJUST"):
+            if is_marker(buf):
                 line, _, buf = buf.partition("\n")
                 hint_of(line)
             if buf:
                 yield buf
     if not decided and buf:
-        if buf.upper().startswith("ADJUST"):
+        if is_marker(buf):
             hint_of(buf)
         else:
             yield buf

@@ -1,11 +1,9 @@
-"""You steer the follower arm with the leader; the AI tutor watches the paper and talks with you.
+"""You steer the follower arm with the leader; the AI tutor runs a scripted study session.
 
-  export NEBIUS_API_KEY=...
-  PYTHONPATH=. .venv/bin/python scripts/run_copilot.py [--no-arm]
+  make copilot            # or: PYTHONPATH=. .venv/bin/python scripts/run_copilot.py [--no-arm]
 
-Voice is hands-free: just talk, and pause when you're done. The tutor mutes its mic while it speaks. 'q' in the video window quits.
+The tutor stays quiet until greeted, then follows tutor/session.py. 'q' in the video window quits.
 """
-import re
 import sys
 import threading
 import time
@@ -16,7 +14,8 @@ from tutor import voice
 from tutor.arm import Bus, Follower
 from tutor.camera import Camera
 from tutor.config import LEADER_PORT
-from tutor.vlm import SYSTEM_TALK, Tutor, strip_adjust
+from tutor.session import Session
+from tutor.vlm import SYSTEM_TALK, Tutor
 
 stop = threading.Event()
 
@@ -39,67 +38,64 @@ def arm_loop():
         print("Follower torque released.")
 
 
-ADJUST_WAIT_SECONDS = 6
-MAX_AUTO_RETRIES = 2
-LOOK_PHRASE = re.compile(r"(closer|better) look|adjust (my|the) (view|arm|camera)|re-?adjust", re.I)
-RELOOK = "(The arm has moved. Look at the new view and continue helping with what the student asked.)"
+class VoiceIO:
+    """Mic muted while the tutor speaks or thinks, so it never hears itself."""
 
+    def __init__(self):
+        self.speaker, self.listener = voice.Speaker(), voice.Listener()
 
-def answer(text, speaker, cam, tutor):
-    """Stream the tutor's reply aloud. Returns the operator hint if the tutor asked for a better view."""
-    t0, out, first = time.time(), {}, True
+    def start(self):
+        print("Loading speech model...")
+        voice.load_whisper()
+        self.listener.start()
+        self.listener.unmute()
 
-    def timed(pieces):
-        nonlocal first
-        for p in pieces:
-            if first:
-                print(f"  (first words after {time.time() - t0:.1f}s)")
-                first = False
-            yield p
+    def say(self, text):
+        self.listener.mute()
+        print("Tutor:", text)
+        self.speaker.say(text)
+        self.speaker.wait()
+        self.listener.unmute()
 
-    reply = speaker.say_stream(strip_adjust(timed(tutor.stream(text, cam.frame())), out))
-    print("Tutor:", reply)
-    speaker.wait()
-    return out.get("hint") or (LOOK_PHRASE.search(reply) and "adjust") or None
+    def say_stream(self, pieces):
+        self.listener.mute()
+        reply = self.speaker.say_stream(pieces)
+        print("Tutor:", reply.strip())
+        self.speaker.wait()
+        self.listener.unmute()
+        return reply
 
-
-def talk_loop(cam, tutor):
-    speaker, listener = voice.Speaker(), voice.Listener()
-    print("Loading speech model...")
-    voice.load_whisper()
-    listener.start()
-    speaker.say("Hi! Show me what you're working on and just start talking.")
-    speaker.wait()
-    listener.unmute()
-    print("Listening (just talk)...")
-    try:
+    def hear(self):
         while not stop.is_set():
-            audio = listener.next_utterance(stop)
+            audio = self.listener.next_utterance(stop)
             if audio is None:
-                break
-            listener.mute()  # don't hear ourselves while thinking/speaking
-            try:
-                text = voice.transcribe(audio)
-                print(f"You ({len(audio) / voice.RATE:.1f}s): {text!r}")
-                if len(text) < 2:
-                    continue
-                hint = answer(text, speaker, cam, tutor)
-                for _ in range(MAX_AUTO_RETRIES):  # tutor asked for a better view: wait for the arm to move, look again
-                    if hint is None:
-                        break
-                    time.sleep(ADJUST_WAIT_SECONDS)
-                    hint = answer(RELOOK, speaker, cam, tutor)
-            except Exception as e:  # keep the session alive on network/ASR hiccups
-                print("Error:", e)
-            finally:
-                listener.unmute()
+                return None
+            self.listener.mute()
+            text = voice.transcribe(audio)
+            self.listener.unmute()
+            print(f"You: {text!r}")
+            if len(text) >= 2:
+                return text
+        return None
+
+
+def session_loop(cam, tutor):
+    io = VoiceIO()
+    io.start()
+    print("Quiet. Say hello to start the session.")
+    try:
+        Session(cam, tutor, io, stop).run()
+        print("Session finished. Staying quiet.")
+        stop.wait()
+    except Exception as e:
+        print("Session error:", e)
     finally:
-        listener.stop()
+        io.listener.stop()
 
 
 def main():
     cam, tutor = Camera(), Tutor(system=SYSTEM_TALK)
-    threads = [threading.Thread(target=talk_loop, args=(cam, tutor), daemon=True)]
+    threads = [threading.Thread(target=session_loop, args=(cam, tutor), daemon=True)]
     if "--no-arm" not in sys.argv:
         threads.append(threading.Thread(target=arm_loop, daemon=True))
     for t in threads:
