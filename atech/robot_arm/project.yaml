@@ -1,0 +1,6 @@
+name: robot_arm
+board: 14port
+modules_path: ./my_modules
+modules:
+  - {id: robot_arm, instance: robot_arm, port: 3, swap_lines: true}
+  - {id: power_jack, instance: power, port: 2}    # picture only: no firmware
