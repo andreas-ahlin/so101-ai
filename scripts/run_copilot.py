@@ -28,6 +28,10 @@ class VoiceIO:
     def __init__(self):
         self.speaker, self.listener = voice.Speaker(), voice.Listener()
 
+    @property
+    def lang(self):
+        return voice.lang
+
     def start(self):
         print("Loading speech model...")
         voice.load_whisper()

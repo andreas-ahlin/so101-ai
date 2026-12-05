@@ -10,16 +10,27 @@ import time
 
 from .vlm import SYSTEM_TUTOR, strip_adjust
 
-GREETING = re.compile(r"\b(hi|hello|hey|hej|yo|good (morning|afternoon|evening))\b", re.I)
-YES = re.compile(r"\b(yes|yeah|yep|yup|sure|i do|i have)\b", re.I)
-HAS_BOOK = re.compile(r"\b(text ?books?|books?)\b", re.I)
-LOOK_PHRASE = re.compile(r"(closer|better) look|adjust (my|the) (view|arm|camera)|re-?adjust", re.I)
+GREETING = re.compile(r"\b(hi|hello|hey|hej|hejsan|hallå|tjena|tjenare|yo|god (morgon|dag|kväll)|good (morning|afternoon|evening))\b", re.I)
+YES = re.compile(r"\b(yes|yeah|yep|yup|sure|i do|i have|ja|jo|japp|jadå|absolut|visst)\b", re.I)
+HAS_BOOK = re.compile(r"\b(text ?books?|books?|bok|boken|böcker|böckerna|lärobok(en)?|kursbok(en)?)\b", re.I)
+LOOK_PHRASE = re.compile(r"(closer|better) look|adjust (my|the) (view|arm|camera)|re-?adjust|(närmare|bättre) titt|titta (närmare|bättre)|justera", re.I)
 RELOOK = "(My view has changed. Look at the new view and continue helping with the question.)"
 
 FACE_Q = "Is a person's face clearly visible in this image?"
 BOOK_Q = "Is an open book showing pages of printed text visible in this image?"
 PAPER_Q = ("Is there a sheet of paper, notepad or notebook page (blank, lined or with handwriting) that someone "
            "could write on visible anywhere in this image? It may be next to or partly under a printed book.")
+
+PHRASES = {
+    "how": {"en": "How are you doing today?", "sv": "Hur mår du idag?"},
+    "study": {"en": "What do you want to study today?", "sv": "Vad vill du plugga idag?"},
+    "bookq": {"en": "Do you have a textbook with you?", "sv": "Har du en lärobok med dig?"},
+    "read": {"en": "Great, I have read your theory, where do you want to begin?",
+             "sv": "Bra, jag har läst din teori. Var vill du börja?"},
+    "write": {"en": "Please write the question down on your paper.",
+              "sv": "Skriv ner frågan på ditt papper."},
+    "five": {"en": "Good job, high five!", "sv": "Bra jobbat, high five!"},
+}
 
 POLL_SECONDS = 1.5
 SEARCH_TIMEOUT = 90  # carry on anyway after this long, so the demo never stalls
@@ -59,6 +70,9 @@ class Session:
         print(f"[gave up searching for {label}, continuing]")
         return False
 
+    def tr(self, key):
+        return PHRASES[key][getattr(self.io, "lang", "en")]
+
     def wait_for(self, pattern):
         while not self.stop.is_set():
             text = self.io.hear()
@@ -93,10 +107,10 @@ class Session:
         if self.wait_for(GREETING) is None:                       # quiet until greeted
             return
         self.find(FACE_Q, "face", confirmations=2)                  # operator raises the camera
-        self.io.say("How are you doing today?")
+        self.io.say(self.tr("how"))
         if self.io.hear() is None:
             return
-        self.io.say("What do you want to study today?")
+        self.io.say(self.tr("study"))
         asked = False
         while True:
             reply = self.io.hear()
@@ -105,16 +119,16 @@ class Session:
             self.topic = f"{self.topic} {reply}".strip()
             if HAS_BOOK.search(reply) or (asked and YES.search(reply)):
                 break
-            self.io.say("Do you have a textbook with you?")
+            self.io.say(self.tr("bookq"))
             asked = True
         self.find(BOOK_Q, "open book")              # operator finds the open book
         self.sleep(BOOK_SETTLE_SECONDS)
-        self.io.say("Great, I have read your theory, where do you want to begin?")
+        self.io.say(self.tr("read"))
         self.start_point = self.io.hear() or ""
         self.find(PAPER_Q, "paper", confirmations=2)                # operator finds the paper
-        self.io.say("Please write the question down on your paper.")
+        self.io.say(self.tr("write"))
         self.tutoring()
         if self.stop.is_set():
             return
         self.find(FACE_Q, "face", confirmations=2)                  # operator looks back up
-        self.io.say("Good job, high five!")
+        self.io.say(self.tr("five"))

@@ -24,11 +24,23 @@ def load_whisper():
     return _model
 
 
+lang = "en"  # language of the latest utterance; replies and spoken phrases follow it
+
+
 def transcribe(audio):
-    """audio: float32 mono 16 kHz."""
-    segments, _ = load_whisper().transcribe(
-        audio, language=config.WHISPER_LANG, vad_filter=True, condition_on_previous_text=False)
-    return " ".join(s.text.strip() for s in segments).strip()
+    """audio: float32 mono 16 kHz. Detects English vs Swedish and sets the module-level `lang`."""
+    global lang
+    model = load_whisper()
+    kw = dict(vad_filter=True, condition_on_previous_text=False)
+    segments, info = model.transcribe(audio, **kw)
+    if info.language not in config.LANGS:  # misdetected (noise etc.): pick the likelier of en/sv
+        probs = dict(info.all_language_probs or [])
+        best = max(config.LANGS, key=lambda l: probs.get(l, 0))
+        segments, info = model.transcribe(audio, language=best, **kw)
+    text = " ".join(s.text.strip() for s in segments).strip()
+    if text:
+        lang = info.language
+    return text
 
 
 def clean_for_speech(text):
@@ -120,7 +132,9 @@ class Speaker:
         while True:
             text = self.q.get()
             try:
-                if self.kokoro:
+                if lang == "sv":
+                    subprocess.run(["say", "-v", config.SV_VOICE, text], check=False)
+                elif self.kokoro:
                     audio, sr = self.kokoro.create(text, voice=config.KOKORO_VOICE,
                                                    speed=config.KOKORO_SPEED, lang=config.KOKORO_LANG)
                     self.play_q.put((audio, sr))
