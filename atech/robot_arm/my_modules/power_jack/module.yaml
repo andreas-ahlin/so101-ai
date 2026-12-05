@@ -1,0 +1,21 @@
+# LOCAL, picture only: the Power Jack carries power and has no firmware.
+# This entry exists so `atech view` draws it and nothing else can be placed on its port.
+# It adds no code: an empty class, no setup, no loop, no events, no actions.
+id: power_jack
+name: "Power Jack (power only, no firmware)"
+display_name: "Power Jack"
+category: actuator
+interface: gpio
+size: 1
+description: |
+  Power jack module: feeds the board's high-voltage rail (and so the robot arm).
+  No firmware. Drawn in `atech view` only.
+driver:
+  header: power_jack.h
+  class_name: PowerJack
+templates:
+  globals: ""
+  setup: ""
+  loop: ""
+events: []
+actions: []

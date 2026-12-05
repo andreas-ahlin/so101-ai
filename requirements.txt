@@ -1,3 +1,4 @@
+atech==1.0.0a16
 faster-whisper==1.2.1
 feetech-servo-sdk==1.0.0
 kokoro-onnx==0.6.1

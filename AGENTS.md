@@ -23,6 +23,8 @@ Setup: Python 3.12 venv, `pip install -r requirements.txt`, `.env` (git-ignored,
   `python -m tutor.mirror` (arm mirroring). `VoiceIO` mutes the mic while the tutor speaks/thinks.
 - `mirror.py`/`arm.py`: leader→follower mirroring via `scservo_sdk` (ticks 0–4095, 1 Mbaud). Ramps to the leader pose
   on start; releases follower torque on SIGINT/SIGTERM.
+- `atech_arm.py`: `AtechFollower`, same interface as `arm.Follower`, for a follower driven by an **Atech board**
+  (`FOLLOWER_BACKEND=atech`, see "Atech follower" below). `mirror.make_follower()` picks the backend.
 - `session.py`: scripted session state machine (see below). IO is injectable → unit-testable (`tests/test_tutor.py`).
 - `vlm.py`: `Tutor` (OpenAI-compatible client; `stream`, `respond`, `sees` yes/no check), system prompts, hidden marker
   parsing (`strip_adjust`: first line `ADJUST` / `SOLVED` is stripped, never spoken or printed).
@@ -31,6 +33,23 @@ Setup: Python 3.12 venv, `pip install -r requirements.txt`, `.env` (git-ignored,
 - `config.py`: env-driven config. `camera.py`: threaded camera. `pointing.py`, `motions.py`, `scripts/teach.py`: an
   **unused** earlier experiment (AI-driven pointing/high five). `lerobot` targets in the Makefile (record/train/run-policy)
   are from the original scaffold and not used by the tutor.
+
+## Atech follower (branch `atech-follower`, 2026-12-05)
+The follower SO-101 can be driven by an Atech 14-port board (ESP32-S3) instead of the Feetech USB servo board.
+The leader stays on its Feetech board (`LEADER_PORT`). Firmware project: `atech/robot_arm/` (read its README).
+- Wiring: Robot Arm module on board **port 3** (`swap_lines: true` is required: default lines got no servo answer),
+  Power Jack on **port 2** with a **12 V** supply for the 12 V arm (unregulated straight to the servos; 5 V arm = 5 V supply).
+- `.env`: `FOLLOWER_BACKEND=atech`, `ATECH_PORT=/dev/cu.usbmodem…` (`atech ports`; empty = first Atech board).
+  `FOLLOWER_PORT` is then unused. `LEADER_PORT` differs per Mac: find it with `make ports`.
+- How it talks: `atech` SDK over USB serial, one confirmed JSON action per move (`robot_arm_move_all`, all 6 joints).
+  Raw ticks, same as Feetech, so no calibration change; firmware only writes goal position + torque.
+  `move_to` lets the servos interpolate (`timeMs`) instead of stepping. Unchanged poses are not re-sent.
+- Measured on hardware: move round trip **~3 ms (~340/s)**, read ~4 ms. Fast enough for mirroring; no streaming change needed.
+- Only one program can hold the board's port: close browser tabs using Web Serial and any `atech monitor` first.
+- `scripts/teleop_view.py` (`make view`) still has its own Feetech-only follower code; use `make copilot` or
+  `python -m tutor.mirror` for the Atech follower.
+- Tested: `atech check` OK, small base moves (±80 ticks) land within ~6 ticks, unit tests `tests/test_atech_arm.py`.
+  **Not yet tested: leader→follower mirroring with the Atech follower** (the first Mac's only hub had one data port).
 
 ## The session script (`tutor/session.py`)
 Quiet until a greeting (hi/hello/hey/hej…) → operator raises camera until the VLM sees a face (2 hits in last 3 checks)
@@ -74,6 +93,7 @@ in `session.PHRASES`. Mixed mode (`LANGS=en,sv`, multilingual `small`) was bad: 
    scene; tune `PAPER_Q` with real views if it still fails.
 
 ## Tested so far
+- Atech follower: board, servos and small moves verified on hardware; mirroring with the leader not yet (see above).
 - Unit tests (5, incl. a full simulated session) pass. Arm mirroring + camera view verified on hardware by the user ("worked perfectly").
 - Voice pipeline verified through "How are you doing today?" → textbook → book/paper search on real hardware; the full ending
   (tutoring → SOLVED → face → high five) has NOT been verified on hardware.

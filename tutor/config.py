@@ -3,6 +3,9 @@ import os
 LEADER_PORT = os.getenv("LEADER_PORT", "/dev/cu.usbmodem5B901009391")
 FOLLOWER_PORT = os.getenv("FOLLOWER_PORT", "/dev/cu.usbmodem5B901018501")
 CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))
+# Follower hardware: "feetech" (Feetech USB servo board on FOLLOWER_PORT) or "atech" (Atech board, robot_arm module).
+FOLLOWER_BACKEND = os.getenv("FOLLOWER_BACKEND", "feetech").lower()
+ATECH_PORT = os.getenv("ATECH_PORT", "")  # empty = first Atech board on USB (`atech ports` lists them)
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 

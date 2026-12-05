@@ -38,3 +38,22 @@ curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-fil
 curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
 ```
 `scripts/teach.py` and `tutor/pointing.py` hold an unused experiment for AI-driven pointing and high fives.
+
+## Follower on an Atech board (optional)
+
+The follower arm can run from an Atech 14-port board instead of the Feetech servo board; the leader is unchanged.
+Details, wiring and power: [atech/robot_arm/README.md](atech/robot_arm/README.md).
+
+On a new Mac (three USB ports: Atech board, leader servo board, wrist camera; a hub only works if each needs a *data* port):
+```
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # includes atech
+cp .env.example .env          # then set FOLLOWER_BACKEND=atech, ATECH_PORT, LEADER_PORT, NEBIUS_API_KEY
+.venv/bin/atech ports         # the Atech board (Espressif USB JTAG/serial)
+make ports                    # the leader's servo board
+make cameras                  # CAMERA_INDEX
+.venv/bin/atech check         # robot_arm: OK — responding (needs the 12 V supply in the power jack)
+PYTHONPATH=. .venv/bin/python -m tutor.mirror   # mirroring only; Ctrl-C releases torque
+make copilot                  # the full tutor
+```
+Pose the leader roughly like the follower before starting: the follower ramps to the leader's pose over 2 s.
+
