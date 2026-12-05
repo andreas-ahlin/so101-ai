@@ -35,6 +35,10 @@ def transcribe(audio):
     global lang
     model = load_whisper()
     kw = dict(vad_filter=True, condition_on_previous_text=False)
+    if len(config.LANGS) == 1:
+        segs, _ = model.transcribe(audio, language=config.LANGS[0], **kw)
+        lang = config.LANGS[0]
+        return " ".join(s.text.strip() for s in segs).strip()
     segments, info = model.transcribe(audio, **kw)
     if info.language in config.LANGS and info.language_probability > 0.9:
         text, best = " ".join(s.text.strip() for s in segments).strip(), info.language

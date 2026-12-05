@@ -18,10 +18,10 @@ VLM_BASE_URL = os.getenv("VLM_BASE_URL", _base)
 VLM_API_KEY = os.getenv("VLM_API_KEY", _key)
 VLM_MODEL = os.getenv("VLM_MODEL", _model)
 
-WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")  # local CPU; "base.en" is ~3x faster but less accurate (needs a download)
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small.en")  # local CPU; "base.en" is ~3x faster but less accurate (needs a download)
 
 TTS_VOICE = os.getenv("TTS_VOICE", "Samantha")  # macOS voice; `say -v ?` lists them
-LANGS = ("en", "sv")  # spoken languages we accept
+LANGS = tuple(os.getenv("LANGS", "en").split(","))  # spoken languages; LANGS=en,sv needs WHISPER_MODEL=small
 SV_VOICE = os.getenv("SV_VOICE", "Alva")  # macOS Swedish voice (Kokoro has none)
 
 _models = os.path.join(os.path.dirname(DATA_DIR), "models")
