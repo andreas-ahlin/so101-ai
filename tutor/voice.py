@@ -20,7 +20,7 @@ _model = None
 def load_whisper():
     global _model
     if _model is None:
-        _model = WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8")
+        _model = WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8", cpu_threads=8)
     return _model
 
 
