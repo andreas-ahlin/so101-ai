@@ -44,16 +44,24 @@ curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-fil
 The follower arm can run from an Atech 14-port board instead of the Feetech servo board; the leader is unchanged.
 Details, wiring and power: [atech/robot_arm/README.md](atech/robot_arm/README.md).
 
-On a new Mac (three USB ports: Atech board, leader servo board, wrist camera; a hub only works if each needs a *data* port):
-```
-python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # includes atech
-cp .env.example .env          # then set FOLLOWER_BACKEND=atech, ATECH_PORT, LEADER_PORT, NEBIUS_API_KEY
-.venv/bin/atech ports         # the Atech board (Espressif USB JTAG/serial)
-make ports                    # the leader's servo board
-make cameras                  # CAMERA_INDEX
-.venv/bin/atech check         # robot_arm: OK — responding (needs the 12 V supply in the power jack)
-PYTHONPATH=. .venv/bin/python -m tutor.mirror   # mirroring only; Ctrl-C releases torque
-make copilot                  # the full tutor
-```
-Pose the leader roughly like the follower before starting: the follower ramps to the leader's pose over 2 s.
+### Setup checklist for a new Mac
+
+1. **Code:** `git clone https://github.com/andreas-ahlin/so101-ai && cd so101-ai`, then
+   `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt` (includes `atech`).
+   No Python 3.12? `brew install python@3.12` first.
+2. **USB:** Atech board, leader servo board and wrist camera each in a port that carries data.
+   Three USB ports, or a hub with enough *data* ports: Apple's USB-C Digital AV Multiport Adapter has only one,
+   and its USB-C port is power only.
+3. **Ports:** `.venv/bin/atech ports` (the Atech board, Espressif "USB JTAG/serial debug unit"),
+   `make ports` (the leader's servo board), `make cameras` (`CAMERA_INDEX`).
+4. **`.env`:** `cp .env.example .env`, then set `FOLLOWER_BACKEND=atech`, `ATECH_PORT`, `LEADER_PORT`,
+   `CAMERA_INDEX`, `NEBIUS_API_KEY` and `KOKORO_VOICE=am_michael`. Never commit `.env`.
+5. **Power:** clear the arm's reach, plug the **12 V** supply into the power jack on board port 2, then
+   `.venv/bin/atech check` → `robot_arm: OK — responding`. The arm goes stiff but does not move.
+6. **Mirroring first:** pose the leader roughly like the follower (the follower ramps to the leader's pose over 2 s), then
+   `PYTHONPATH=. .venv/bin/python -m tutor.mirror`. Ctrl-C stops it and releases torque, so keep a hand near the arm.
+7. **Then the full tutor:** `make copilot`. The first run downloads Whisper (~480 MB); the Kokoro voice files go in
+   `models/` (see "AI tutor" above).
+
+Only one program can hold the Atech board's USB port: close browser tabs using Web Serial and any `atech monitor` first.
 

@@ -37,6 +37,7 @@ Setup: Python 3.12 venv, `pip install -r requirements.txt`, `.env` (git-ignored,
 ## Atech follower (branch `atech-follower`, 2026-12-05)
 The follower SO-101 can be driven by an Atech 14-port board (ESP32-S3) instead of the Feetech USB servo board.
 The leader stays on its Feetech board (`LEADER_PORT`). Firmware project: `atech/robot_arm/` (read its README).
+Setting up a new Mac: follow the checklist in README.md, "Follower on an Atech board".
 - Wiring: Robot Arm module on board **port 3** (`swap_lines: true` is required: default lines got no servo answer),
   Power Jack on **port 2** with a **12 V** supply for the 12 V arm (unregulated straight to the servos; 5 V arm = 5 V supply).
 - `.env`: `FOLLOWER_BACKEND=atech`, `ATECH_PORT=/dev/cu.usbmodem…` (`atech ports`; empty = first Atech board).
