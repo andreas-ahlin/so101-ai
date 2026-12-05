@@ -1,5 +1,20 @@
 import os
 
+
+def _load_env():
+    """Read .env so `python -m tutor.mirror` works without `make` exporting it (real env vars win)."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    if not os.path.exists(path):
+        return
+    for line in open(path):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
+
+
+_load_env()
+
 LEADER_PORT = os.getenv("LEADER_PORT", "/dev/cu.usbmodem5B901009391")
 FOLLOWER_PORT = os.getenv("FOLLOWER_PORT", "/dev/cu.usbmodem5B901018501")
 CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))
