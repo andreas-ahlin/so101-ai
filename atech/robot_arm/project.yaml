@@ -41,6 +41,8 @@ code:
         }
     }
   setup: |
+    // 5 ms (default) drops acks and mic data whenever the host reader stalls briefly
+    Serial.setTxTimeoutMs(100);
     microphone.onAudio(onMic, nullptr);
     speaker.setVolume(0.8f);
     xTaskCreatePinnedToCore(spkTask, "spk", 4096, nullptr, 1, nullptr, 0);

@@ -27,13 +27,30 @@ class Hub:
         self.board = board
         self.lock = threading.Lock()
 
-    def call(self, key, value="", timeout=2.0):
+    def _retry(self, fn):
+        """A lost ack (the board drops output while the host stalls) is retried; a dead board is reset."""
+        from atech.runtime.board import NoAcknowledgement
         with self.lock:
-            return self.board.call(key, value, timeout=timeout)
+            for attempt in range(4):
+                try:
+                    return fn()
+                except NoAcknowledgement:
+                    if attempt == 2:
+                        print("board not answering: resetting it")
+                        self.board.transport.reset()
+                        time.sleep(3)
+                        self.on_reset()
+                    elif attempt == 3:
+                        raise
 
-    def query(self, key, value="", reply="", timeout=2.0):
-        with self.lock:
-            return self.board.query(key, value, reply=reply, timeout=timeout)
+    def on_reset(self):
+        """Restore streaming state after a board reset; set by AtechAudio."""
+
+    def call(self, key, value="", timeout=1.0):
+        return self._retry(lambda: self.board.call(key, value, timeout=timeout))
+
+    def query(self, key, value="", reply="", timeout=1.0):
+        return self._retry(lambda: self.board.query(key, value, reply=reply, timeout=timeout))
 
     def close(self):
         self.board.close()
@@ -94,6 +111,7 @@ class AtechAudio:
 
     def __init__(self, hub):
         self.hub = hub
+        hub.on_reset = self._restore
         self.listener = None
         self.running = threading.Event()
         self._busy_until = 0.0  # when the audio already queued on the board finishes
@@ -113,6 +131,12 @@ class AtechAudio:
             self.hub.call("mic_stop")
         except Exception:
             pass
+
+    def _restore(self):
+        if self.running.is_set():
+            self.hub.board.call("mic_start")
+        self.hub.board.call("speak_volume", str(config.BOARD_VOLUME))
+        self._busy_until = 0.0
 
     def _mic_loop(self):
         from .voice import BLOCK
