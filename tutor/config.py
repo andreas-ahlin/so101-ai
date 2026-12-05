@@ -10,7 +10,7 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 # Both are OpenAI-compatible; override with VLM_BASE_URL / VLM_MODEL / VLM_API_KEY.
 if os.getenv("NEBIUS_API_KEY"):
     _base, _key = "https://api.tokenfactory.nebius.com/v1/", os.environ["NEBIUS_API_KEY"]
-    _model = "google/gemma-3-27b-it"  # vision-capable, ~2s per reply on Nebius
+    _model = "MiniMaxAI/MiniMax-M3.1-Flash"  # vision, ~0.9s per reply (Gemma-3-27B: ~2s)
 else:
     _base, _key = "https://router.huggingface.co/v1", os.getenv("HF_TOKEN", "")
     _model = "Qwen/Qwen2.5-VL-72B-Instruct"

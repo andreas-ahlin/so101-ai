@@ -11,6 +11,7 @@ import time
 from .vlm import SYSTEM_TUTOR, strip_adjust
 
 GREETING = re.compile(r"\b(hi|hello|hey|hej|yo|good (morning|afternoon|evening))\b", re.I)
+YES = re.compile(r"\b(yes|yeah|yep|yup|sure|i do|i have)\b", re.I)
 HAS_BOOK = re.compile(r"\b(text ?books?|books?)\b", re.I)
 LOOK_PHRASE = re.compile(r"(closer|better) look|adjust (my|the) (view|arm|camera)|re-?adjust", re.I)
 RELOOK = "(My view has changed. Look at the new view and continue helping with the question.)"
@@ -95,15 +96,17 @@ class Session:
         if self.io.hear() is None:
             return
         self.io.say("What do you want to study today?")
+        asked = False
         while True:
             reply = self.io.hear()
             if reply is None:
                 return
             self.topic = f"{self.topic} {reply}".strip()
-            if HAS_BOOK.search(reply):
+            if HAS_BOOK.search(reply) or (asked and YES.search(reply)):
                 break
             self.io.say("Do you have a textbook with you?")
-        self.find(BOOK_Q, "open book", confirmations=2)             # operator finds the open book
+            asked = True
+        self.find(BOOK_Q, "open book")              # operator finds the open book
         self.sleep(BOOK_SETTLE_SECONDS)
         self.io.say("Great, I have read your theory, where do you want to begin?")
         self.start_point = self.io.hear() or ""

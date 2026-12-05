@@ -73,7 +73,7 @@ class Tutor:
             {"type": "text", "text": student_text},
         ]}
         msgs = [{"role": "system", "content": self.system}, *self.history, user]
-        out = self.client.chat.completions.create(model=config.VLM_MODEL, messages=msgs, max_tokens=300)
+        out = self.client.chat.completions.create(model=config.VLM_MODEL, messages=msgs, max_tokens=400)
         reply = parse_reply(out.choices[0].message.content)
         self.history += [{"role": "user", "content": student_text},
                          {"role": "assistant", "content": json.dumps(
@@ -87,7 +87,7 @@ class Tutor:
         """Quick yes/no check on a single frame (no conversation history)."""
         url, _, _ = encode_image(frame)
         out = self.client.chat.completions.create(
-            model=config.VLM_MODEL, max_tokens=5, temperature=0,
+            model=config.VLM_MODEL, max_tokens=40, temperature=0,
             messages=[{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": url}},
                 {"type": "text", "text": f"Answer with only YES or NO. {question}"}]}])
@@ -104,7 +104,7 @@ class Tutor:
         full = []
         try:
             for chunk in self.client.chat.completions.create(
-                    model=config.VLM_MODEL, messages=msgs, max_tokens=300, stream=True):
+                    model=config.VLM_MODEL, messages=msgs, max_tokens=400, stream=True):
                 piece = chunk.choices[0].delta.content if chunk.choices else None
                 if piece:
                     full.append(piece)
