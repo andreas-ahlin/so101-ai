@@ -119,3 +119,9 @@ in `session.PHRASES`. Mixed mode (`LANGS=en,sv`, multilingual `small`) was bad: 
   subprocess (`tutor.mirror.run_remote`, spawn context) uses a `RemoteBoard` over a pipe. `AtechAudio` bridges mic
   events into `Listener.feed()` and resamples/chunks TTS into `speak_push`.
 - Status: firmware compiles and Python is unit-tested with a fake board; NOT yet verified on hardware.
+
+## Screen recording
+
+`run_copilot.py` records by default: `tutor/recorder.py` tees stdout and draws the latest terminal lines
+over the camera view (tutor lines in green), saved as `recordings/rafiki-<timestamp>.mp4` (git-ignored, 20 fps,
+no audio). Disable with `--no-record`.

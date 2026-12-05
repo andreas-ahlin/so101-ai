@@ -1,6 +1,6 @@
 """You steer the follower arm with the leader; the AI tutor runs a scripted study session.
 
-  make copilot            # or: PYTHONPATH=. .venv/bin/python scripts/run_copilot.py [--no-arm]
+  make copilot            # or: PYTHONPATH=. .venv/bin/python scripts/run_copilot.py [--no-arm] [--no-record]
 
 The tutor stays quiet until greeted, then follows tutor/session.py.
 In the video window: 'q' quits, 'n' skips the current camera search (operator override).
@@ -16,6 +16,7 @@ import cv2
 
 from tutor import config, voice
 from tutor.camera import Camera
+from tutor.recorder import Recorder
 from tutor.session import Session
 from tutor.vlm import SYSTEM_TALK, Tutor
 
@@ -84,6 +85,7 @@ def session_loop(cam, tutor, board_audio=None):
 
 
 def main():
+    rec = None if "--no-record" in sys.argv else Recorder()  # video + terminal output -> recordings/
     cam, tutor = Camera(), Tutor(system=SYSTEM_TALK)
     hub = board_audio = arm = None
     if config.FOLLOWER_BACKEND == "atech" or config.AUDIO_BACKEND == "atech":
@@ -105,7 +107,10 @@ def main():
             arm = subprocess.Popen([sys.executable, "-m", "tutor.mirror"])
     try:
         while True:  # cv2.imshow must stay on the main thread on macOS
-            cv2.imshow("camera (q quit, n skip search)", cam.frame())
+            frame = rec.overlay(cam.frame()) if rec else cam.frame()
+            if rec:
+                rec.write(frame)
+            cv2.imshow("camera (q quit, n skip search)", frame)
             key = cv2.waitKey(30) & 0xFF
             if key == ord("q"):
                 break
@@ -128,6 +133,8 @@ def main():
             hub.close()
         cam.close()
         cv2.destroyAllWindows()
+        if rec:
+            rec.close()
 
 
 if __name__ == "__main__":
