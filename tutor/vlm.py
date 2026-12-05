@@ -62,7 +62,8 @@ class Tutor:
         if not config.VLM_API_KEY:
             raise RuntimeError("Set NEBIUS_API_KEY (or HF_TOKEN / VLM_API_KEY) first")
         self.system = system
-        self.client = OpenAI(base_url=config.VLM_BASE_URL, api_key=config.VLM_API_KEY)
+        self.client = OpenAI(base_url=config.VLM_BASE_URL, api_key=config.VLM_API_KEY,
+                             timeout=15, max_retries=1)  # fail fast instead of hanging for minutes
         self.history = []  # text-only past turns; only the newest message carries an image
 
     def respond(self, student_text, frame):

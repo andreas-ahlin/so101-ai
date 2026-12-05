@@ -5,6 +5,8 @@
 The tutor stays quiet until greeted, then follows tutor/session.py.
 In the video window: 'q' quits, 'n' skips the current camera search (operator override).
 """
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -12,32 +14,12 @@ import time
 import cv2
 
 from tutor import voice
-from tutor.arm import Bus, Follower
 from tutor.camera import Camera
-from tutor.config import LEADER_PORT
 from tutor.session import Session
 from tutor.vlm import SYSTEM_TALK, Tutor
 
 stop = threading.Event()
 skip = threading.Event()
-
-
-def arm_loop():
-    leader, follower = Bus(LEADER_PORT), Follower()
-    follower.enable()
-    start = leader.read_all()
-    if None not in start:
-        follower.move_to(start, duration=2)  # ramp to the leader pose, no jump
-    print("Arm following leader.")
-    try:
-        while not stop.is_set():
-            j = leader.read_all()
-            if None not in j:
-                follower.write_all(j)
-            time.sleep(0.01)
-    finally:
-        follower.torque(False)
-        print("Follower torque released.")
 
 
 class VoiceIO:
@@ -54,9 +36,10 @@ class VoiceIO:
 
     def say(self, text):
         self.listener.mute()
-        print("Tutor:", text)
+        t0 = time.time()
         self.speaker.say(text)
         self.speaker.wait()
+        print(f"Tutor: {text}  (spoken in {time.time() - t0:.1f}s)")
         self.listener.unmute()
 
     def say_stream(self, pieces):
@@ -97,11 +80,10 @@ def session_loop(cam, tutor):
 
 def main():
     cam, tutor = Camera(), Tutor(system=SYSTEM_TALK)
-    threads = [threading.Thread(target=session_loop, args=(cam, tutor), daemon=True)]
-    if "--no-arm" not in sys.argv:
-        threads.append(threading.Thread(target=arm_loop, daemon=True))
-    for t in threads:
-        t.start()
+    threading.Thread(target=session_loop, args=(cam, tutor), daemon=True).start()
+    arm = None
+    if "--no-arm" not in sys.argv:  # separate process: its serial busy-wait would starve our threads
+        arm = subprocess.Popen([sys.executable, "-m", "tutor.mirror"])
     try:
         while True:  # cv2.imshow must stay on the main thread on macOS
             cv2.imshow("camera (q quit, n skip search)", cam.frame())
@@ -114,6 +96,12 @@ def main():
         pass
     finally:
         stop.set()
+        if arm:
+            arm.send_signal(signal.SIGINT)  # lets it release the follower's torque
+            try:
+                arm.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                arm.kill()
         time.sleep(0.5)
         cam.close()
         cv2.destroyAllWindows()

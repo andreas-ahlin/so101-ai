@@ -42,8 +42,14 @@ class Session:
                 self.skip.clear()
                 print(f"[skipped: {label}]")
                 return True
-            seen = self.tutor.sees(self.cam.frame(), question)
-            print(f"  {label}: {'yes' if seen else 'no'}")
+            t = time.time()
+            try:
+                seen = self.tutor.sees(self.cam.frame(), question)
+            except Exception as e:  # network hiccup: keep searching
+                print(f"  {label}: error after {time.time() - t:.1f}s: {e}")
+                self.sleep(POLL_SECONDS)
+                continue
+            print(f"  {label}: {'yes' if seen else 'no'} ({time.time() - t:.1f}s)")
             streak = streak + 1 if seen else 0
             if streak >= confirmations:
                 return True
