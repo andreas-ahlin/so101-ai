@@ -18,7 +18,8 @@ RELOOK = "(My view has changed. Look at the new view and continue helping with t
 
 FACE_Q = "Is a person's face clearly visible in this image?"
 BOOK_Q = "Is an open book showing pages of printed text visible in this image?"
-PAPER_Q = "Is a sheet of paper or a notebook page that can be written on visible in this image?"
+PAPER_Q = ("Is there a sheet of paper, notepad or notebook page (blank, lined or with handwriting) that someone "
+           "could write on visible anywhere in this image? It may be next to or partly under a printed book.")
 
 POLL_SECONDS = 1.5
 SEARCH_TIMEOUT = 90  # carry on anyway after this long, so the demo never stalls
@@ -36,7 +37,7 @@ class Session:
 
     def find(self, question, label, confirmations=1):
         """Wait (as the operator moves the arm) until the VLM sees `question`; True if seen."""
-        t0, streak = time.time(), 0
+        t0, recent = time.time(), []
         print(f"[searching for {label}... press 'n' in the video window to skip]")
         while not self.stop.is_set() and time.time() - t0 < SEARCH_TIMEOUT:
             if self.skip.is_set():
@@ -51,8 +52,8 @@ class Session:
                 self.sleep(POLL_SECONDS)
                 continue
             print(f"  {label}: {'yes' if seen else 'no'} ({time.time() - t:.1f}s)")
-            streak = streak + 1 if seen else 0
-            if streak >= confirmations:
+            recent = (recent + [seen])[-3:]  # tolerate flicker: need `confirmations` hits in the last 3 checks
+            if sum(recent) >= confirmations:
                 return True
             self.sleep(POLL_SECONDS)
         print(f"[gave up searching for {label}, continuing]")
