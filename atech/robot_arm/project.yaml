@@ -66,14 +66,14 @@ code:
     }
     if (micOn && micHead - micTail >= 960) {
         static int16_t blk[960];
-        static unsigned char b64[1400];
+        static unsigned char b64[2600];
         uint32_t t = micTail;
         for (int i = 0; i < 960; i++) blk[i] = micRing[(t + i) % MIC_RING];
         micTail = t + 960;
         size_t outLen = 0;
         mbedtls_base64_encode(b64, sizeof(b64) - 1, &outLen, (const unsigned char*)blk, sizeof(blk));
         b64[outLen] = 0;
-        Serial.print("{\"type\":\"event\",\"payload\":{\"event_type\":\"audio\",\"key\":\"mic_pcm\",\"value\":\"");
+        Serial.print("{\"type\":\"event\",\"payload\":{\"event_type\":\"sensor\",\"key\":\"mic_pcm\",\"value\":\"");
         Serial.print((const char*)b64);
         Serial.println("\"}}");
     }
