@@ -2,7 +2,8 @@
 
   make copilot            # or: PYTHONPATH=. .venv/bin/python scripts/run_copilot.py [--no-arm]
 
-The tutor stays quiet until greeted, then follows tutor/session.py. 'q' in the video window quits.
+The tutor stays quiet until greeted, then follows tutor/session.py.
+In the video window: 'q' quits, 'n' skips the current camera search (operator override).
 """
 import sys
 import threading
@@ -18,6 +19,7 @@ from tutor.session import Session
 from tutor.vlm import SYSTEM_TALK, Tutor
 
 stop = threading.Event()
+skip = threading.Event()
 
 
 def arm_loop():
@@ -84,7 +86,7 @@ def session_loop(cam, tutor):
     io.start()
     print("Quiet. Say hello to start the session.")
     try:
-        Session(cam, tutor, io, stop).run()
+        Session(cam, tutor, io, stop, skip=skip).run()
         print("Session finished. Staying quiet.")
         stop.wait()
     except Exception as e:
@@ -102,9 +104,12 @@ def main():
         t.start()
     try:
         while True:  # cv2.imshow must stay on the main thread on macOS
-            cv2.imshow("camera (q to quit)", cam.frame())
-            if cv2.waitKey(30) & 0xFF == ord("q"):
+            cv2.imshow("camera (q quit, n skip search)", cam.frame())
+            key = cv2.waitKey(30) & 0xFF
+            if key == ord("q"):
                 break
+            if key == ord("n"):
+                skip.set()
     except KeyboardInterrupt:
         pass
     finally:

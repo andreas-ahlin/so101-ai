@@ -5,6 +5,7 @@ quiet -> greeting -> find face -> "How are you doing today?" -> "What do you wan
 -> find paper, "write the question down" -> tutor until SOLVED -> find face -> "high five!" -> quiet.
 """
 import re
+import threading
 import time
 
 from .vlm import SYSTEM_TUTOR, strip_adjust
@@ -26,19 +27,28 @@ MAX_AUTO_RETRIES = 2
 
 
 class Session:
-    def __init__(self, cam, tutor, io, stop, sleep=time.sleep):
+    def __init__(self, cam, tutor, io, stop, sleep=time.sleep, skip=None):
         """io needs: say(text), say_stream(pieces)->str, hear()->str (blocks, may return None on stop)."""
         self.cam, self.tutor, self.io, self.stop, self.sleep = cam, tutor, io, stop, sleep
+        self.skip = skip or threading.Event()  # operator override: 'n' key moves past a search
         self.topic = self.start_point = ""
 
-    def find(self, question, confirmations=1):
+    def find(self, question, label, confirmations=1):
         """Wait (as the operator moves the arm) until the VLM sees `question`; True if seen."""
         t0, streak = time.time(), 0
+        print(f"[searching for {label}... press 'n' in the video window to skip]")
         while not self.stop.is_set() and time.time() - t0 < SEARCH_TIMEOUT:
-            streak = streak + 1 if self.tutor.sees(self.cam.frame(), question) else 0
+            if self.skip.is_set():
+                self.skip.clear()
+                print(f"[skipped: {label}]")
+                return True
+            seen = self.tutor.sees(self.cam.frame(), question)
+            print(f"  {label}: {'yes' if seen else 'no'}")
+            streak = streak + 1 if seen else 0
             if streak >= confirmations:
                 return True
             self.sleep(POLL_SECONDS)
+        print(f"[gave up searching for {label}, continuing]")
         return False
 
     def wait_for(self, pattern):
@@ -74,7 +84,7 @@ class Session:
     def run(self):
         if self.wait_for(GREETING) is None:                       # quiet until greeted
             return
-        self.find(FACE_Q, confirmations=2)                        # operator raises the camera
+        self.find(FACE_Q, "face", confirmations=2)                  # operator raises the camera
         self.io.say("How are you doing today?")
         if self.io.hear() is None:
             return
@@ -87,14 +97,14 @@ class Session:
             if HAS_BOOK.search(reply):
                 break
             self.io.say("Do you have a textbook with you?")
-        self.find(BOOK_Q, confirmations=2)                        # operator finds the open book
+        self.find(BOOK_Q, "open book", confirmations=2)             # operator finds the open book
         self.sleep(BOOK_SETTLE_SECONDS)
         self.io.say("Great, I have read your theory, where do you want to begin?")
         self.start_point = self.io.hear() or ""
-        self.find(PAPER_Q, confirmations=2)                       # operator finds the paper
+        self.find(PAPER_Q, "paper", confirmations=2)                # operator finds the paper
         self.io.say("Please write the question down on your paper.")
         self.tutoring()
         if self.stop.is_set():
             return
-        self.find(FACE_Q, confirmations=2)                        # operator looks back up
+        self.find(FACE_Q, "face", confirmations=2)                  # operator looks back up
         self.io.say("Good job, high five!")
