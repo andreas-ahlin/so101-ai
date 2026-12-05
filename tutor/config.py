@@ -21,6 +21,8 @@ CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))
 # Follower hardware: "feetech" (Feetech USB servo board on FOLLOWER_PORT) or "atech" (Atech board, robot_arm module).
 FOLLOWER_BACKEND = os.getenv("FOLLOWER_BACKEND", "feetech").lower()
 AUDIO_BACKEND = os.getenv("AUDIO_BACKEND", "computer").lower()  # "atech": mic/speaker on the Atech board (ports 13-14 / 10-11)
+BOARD_VOLUME = float(os.getenv("BOARD_VOLUME", "1.0"))  # board speaker hardware volume, 0..1
+BOARD_GAIN = float(os.getenv("BOARD_GAIN", "2.5"))  # extra software gain with soft clipping (1 = none)
 ATECH_PORT = os.getenv("ATECH_PORT", "")  # empty = first Atech board on USB (`atech ports` lists them)
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")

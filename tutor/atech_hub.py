@@ -76,7 +76,7 @@ def serve(conn, hub):
             conn.send((False, f"{type(e).__name__}: {e}"))
 
 
-def to_pcm16(audio, sr):
+def to_pcm16(audio, sr, gain=1.0):
     """float or int16 mono audio at `sr` -> int16 at 16 kHz."""
     a = np.asarray(audio)
     a = a.astype(np.float32) / 32768 if a.dtype == np.int16 else a.astype(np.float32)
@@ -84,6 +84,8 @@ def to_pcm16(audio, sr):
         from scipy.signal import resample_poly
         g = np.gcd(int(sr), SAMPLE_RATE)
         a = resample_poly(a, SAMPLE_RATE // g, int(sr) // g).astype(np.float32)
+    if gain != 1.0:
+        a = np.tanh(a * gain)  # louder without hard clipping
     return (np.clip(a, -1, 1) * 32767).astype(np.int16)
 
 
@@ -103,6 +105,7 @@ class AtechAudio:
         self.running.set()
         threading.Thread(target=self._mic_loop, daemon=True).start()
         self.hub.call("mic_start")
+        self.hub.call("speak_volume", str(config.BOARD_VOLUME))
 
     def stop_mic(self):
         self.running.clear()
@@ -129,7 +132,7 @@ class AtechAudio:
 
     # speaker
     def play(self, audio, sr):
-        pcm = to_pcm16(audio, sr)
+        pcm = to_pcm16(audio, sr, config.BOARD_GAIN)
         for i in range(0, len(pcm), CHUNK):
             chunk = pcm[i:i + CHUNK]
             b64 = base64.b64encode(chunk.tobytes()).decode()
