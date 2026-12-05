@@ -28,18 +28,28 @@ lang = "en"  # language of the latest utterance; replies and spoken phrases foll
 
 
 def transcribe(audio):
-    """audio: float32 mono 16 kHz. Detects English vs Swedish and sets the module-level `lang`."""
+    """audio: float32 mono 16 kHz. Picks English or Swedish and sets the module-level `lang`.
+
+    Whisper's auto-detection is unreliable on short clips ("Hej" -> English), so unless it is
+    confident we decode in both languages and keep the more probable transcript."""
     global lang
     model = load_whisper()
     kw = dict(vad_filter=True, condition_on_previous_text=False)
     segments, info = model.transcribe(audio, **kw)
-    if info.language not in config.LANGS:  # misdetected (noise etc.): pick the likelier of en/sv
-        probs = dict(info.all_language_probs or [])
-        best = max(config.LANGS, key=lambda l: probs.get(l, 0))
-        segments, info = model.transcribe(audio, language=best, **kw)
-    text = " ".join(s.text.strip() for s in segments).strip()
+    if info.language in config.LANGS and info.language_probability > 0.9:
+        text, best = " ".join(s.text.strip() for s in segments).strip(), info.language
+    else:
+        scored = []
+        for code in config.LANGS:
+            segs = list(model.transcribe(audio, language=code, **kw)[0])
+            if segs:
+                conf = sum(s.avg_logprob for s in segs) / len(segs)
+                scored.append((conf, code, " ".join(s.text.strip() for s in segs).strip()))
+        if not scored:
+            return ""
+        _, best, text = max(scored)
     if text:
-        lang = info.language
+        lang = best
     return text
 
 
