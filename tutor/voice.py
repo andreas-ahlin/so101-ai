@@ -110,7 +110,7 @@ class Speaker:
         if os.path.exists(config.KOKORO_MODEL) and os.path.exists(config.KOKORO_VOICES):
             from kokoro_onnx import Kokoro
             self.kokoro = Kokoro(config.KOKORO_MODEL, config.KOKORO_VOICES)
-            self.kokoro.create("Hello.", voice=config.KOKORO_VOICE, lang="en-us")  # warm up
+            self.kokoro.create("Hello.", voice=config.KOKORO_VOICE, lang=config.KOKORO_LANG)  # warm up
         self.q = queue.Queue()      # text -> synth
         self.play_q = queue.Queue()  # audio -> speakers
         threading.Thread(target=self._synth, daemon=True).start()
@@ -122,7 +122,7 @@ class Speaker:
             try:
                 if self.kokoro:
                     audio, sr = self.kokoro.create(text, voice=config.KOKORO_VOICE,
-                                                   speed=config.KOKORO_SPEED, lang="en-us")
+                                                   speed=config.KOKORO_SPEED, lang=config.KOKORO_LANG)
                     self.play_q.put((audio, sr))
                 else:
                     subprocess.run(["say", "-v", config.TTS_VOICE, text], check=False)

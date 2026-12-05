@@ -28,3 +28,4 @@ KOKORO_MODEL = os.path.join(_models, "kokoro-v1.0.onnx")
 KOKORO_VOICES = os.path.join(_models, "voices-v1.0.bin")
 KOKORO_VOICE = os.getenv("KOKORO_VOICE", "af_heart")  # e.g. af_bella, af_nicole, am_adam, bf_emma
 KOKORO_SPEED = float(os.getenv("KOKORO_SPEED", "1.1"))
+KOKORO_LANG = "en-gb" if KOKORO_VOICE.startswith("b") else "en-us"
