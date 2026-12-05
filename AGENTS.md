@@ -124,4 +124,4 @@ in `session.PHRASES`. Mixed mode (`LANGS=en,sv`, multilingual `small`) was bad: 
 
 `run_copilot.py` records by default: `tutor/recorder.py` tees stdout and draws the latest terminal lines
 over the camera view (tutor lines in green), saved as `recordings/rafiki-<timestamp>.mp4` (git-ignored, 20 fps,
-no audio). Disable with `--no-record`.
+with audio: user mic + tutor speech, mixed on the video clock via `recorder.tap()` in `Listener.feed` / `Speaker._play`, muxed with PyAV at exit). Disable with `--no-record`.

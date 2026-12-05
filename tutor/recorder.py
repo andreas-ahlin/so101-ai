@@ -12,6 +12,14 @@ import numpy as np
 
 FPS = 20
 MAX_LINES = 9
+AUDIO_RATE = 16000
+ACTIVE = None  # the running Recorder, if any
+
+
+def tap(samples, sr):
+    """Called by the mic (user) and speaker (tutor) paths with audio as it happens."""
+    if ACTIVE:
+        ACTIVE.add_audio(samples, sr)
 
 
 class _Tee:
@@ -45,6 +53,27 @@ class Recorder:
         self.writer, self.start, self.written = None, None, 0
         self._real_stdout = sys.stdout
         sys.stdout = _Tee(sys.stdout, self.lines)
+        self.audio = np.zeros(AUDIO_RATE * 60, np.float32)  # mic + tutor mixed, on the video's clock
+        self.t0 = time.time()
+        global ACTIVE
+        ACTIVE = self
+
+    def add_audio(self, samples, sr):
+        """Mix `samples` in at the current time (mic blocks end now; a spoken sentence starts now)."""
+        a = np.asarray(samples)
+        a = a.astype(np.float32) / 32768 if a.dtype == np.int16 else a.astype(np.float32)
+        if sr != AUDIO_RATE:
+            from scipy.signal import resample_poly
+            g = np.gcd(int(sr), AUDIO_RATE)
+            a = resample_poly(a, AUDIO_RATE // g, int(sr) // g).astype(np.float32)
+        with self.lock:
+            start = int((time.time() - self.t0) * AUDIO_RATE)
+            if sr == AUDIO_RATE and len(a) <= 960:  # a mic block: it was captured just before now
+                start -= len(a)
+            start = max(0, start)
+            if start + len(a) > len(self.audio):
+                self.audio = np.concatenate([self.audio, np.zeros(max(len(a), len(self.audio)), np.float32)])
+            self.audio[start:start + len(a)] += a
 
     def overlay(self, frame):
         """Draw the latest terminal lines on a translucent panel at the bottom of the frame."""
@@ -76,7 +105,37 @@ class Recorder:
             self.written += 1
 
     def close(self):
+        global ACTIVE
+        ACTIVE = None
         sys.stdout = self._real_stdout
         if self.writer:
             self.writer.release()
+            try:
+                self._mux_audio()
+            except Exception as e:
+                print("Could not add audio to the recording:", e)
             print(f"Saved recording: {self.path}")
+
+    def _mux_audio(self):
+        import av
+        seconds = self.written / FPS
+        pcm = np.clip(self.audio[:int(seconds * AUDIO_RATE)], -1, 1)
+        pcm = (pcm * 32767).astype(np.int16)
+        tmp = self.path + ".tmp.mp4"
+        with av.open(self.path) as src, av.open(tmp, "w") as out:
+            vin = src.streams.video[0]
+            vout = out.add_stream_from_template(vin)
+            ain = out.add_stream("aac", rate=AUDIO_RATE)
+            ain.layout = "mono"
+            for packet in src.demux(vin):
+                if packet.dts is None:
+                    continue
+                packet.stream = vout
+                out.mux(packet)
+            frame = av.AudioFrame.from_ndarray(pcm.reshape(1, -1), format="s16", layout="mono")
+            frame.sample_rate = AUDIO_RATE
+            for packet in ain.encode(frame):
+                out.mux(packet)
+            for packet in ain.encode(None):
+                out.mux(packet)
+        Path(tmp).replace(self.path)

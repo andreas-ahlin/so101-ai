@@ -10,7 +10,7 @@ import numpy as np
 import sounddevice as sd
 from faster_whisper import WhisperModel
 
-from . import config
+from . import config, recorder
 
 RATE = 16000
 BLOCK = 480  # 30 ms
@@ -85,6 +85,7 @@ class Listener:
     def feed(self, block):
         """One BLOCK of int16 mono 16 kHz audio."""
         if not self.muted.is_set():
+            recorder.tap(block, RATE)
             self.q.put(block)
 
     def start(self):
@@ -184,6 +185,7 @@ class Speaker:
         while True:
             audio, sr = self.play_q.get()
             try:
+                recorder.tap(audio, sr)
                 if self.board_audio:
                     self.board_audio.play(audio, sr)
                 else:
