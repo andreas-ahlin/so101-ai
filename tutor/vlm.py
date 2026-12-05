@@ -126,7 +126,8 @@ closer look" and start the reply with the extra first line ADJUST (alone on its 
 never twice in a row.
 
 When the student has completely and correctly solved the question (final answer written down and correct), \
-reply with just one first line: SOLVED. Never write SOLVED otherwise."""
+reply with the first line SOLVED, then on the next line one short spoken sentence confirming the answer is correct \
+and praising them (never leave the spoken part empty). Never write SOLVED otherwise."""
 
 
 def strip_adjust(pieces, out):
