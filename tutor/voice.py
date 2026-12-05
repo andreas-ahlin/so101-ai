@@ -24,7 +24,7 @@ def load_whisper():
     return _model
 
 
-lang = "en"  # language of the latest utterance; replies and spoken phrases follow it
+lang = config.LANGS[0]  # language of the latest utterance; replies and spoken phrases follow it
 
 
 def transcribe(audio):
@@ -36,7 +36,7 @@ def transcribe(audio):
     model = load_whisper()
     kw = dict(vad_filter=True, condition_on_previous_text=False)
     if len(config.LANGS) == 1:
-        segs, _ = model.transcribe(audio, language=config.LANGS[0], **kw)
+        segs, _ = model.transcribe(audio, language=config.LANGS[0], beam_size=1, **kw)
         lang = config.LANGS[0]
         return " ".join(s.text.strip() for s in segs).strip()
     segments, info = model.transcribe(audio, **kw)
@@ -137,6 +137,11 @@ class Speaker:
             from kokoro_onnx import Kokoro
             self.kokoro = Kokoro(config.KOKORO_MODEL, config.KOKORO_VOICES)
             self.kokoro.create("Hello.", voice=config.KOKORO_VOICE, lang=config.KOKORO_LANG)  # warm up
+        self.piper = None
+        sv = os.path.join(os.path.dirname(config.KOKORO_MODEL), f"sv_SE-{config.SV_VOICE}-medium.onnx")
+        if "sv" in config.LANGS and os.path.exists(sv):
+            from piper import PiperVoice
+            self.piper = PiperVoice.load(sv)
         self.q = queue.Queue()      # text -> synth
         self.play_q = queue.Queue()  # audio -> speakers
         threading.Thread(target=self._synth, daemon=True).start()
@@ -146,7 +151,10 @@ class Speaker:
         while True:
             text = self.q.get()
             try:
-                if lang == "sv":
+                if lang == "sv" and self.piper:
+                    audio = np.concatenate([c.audio_float_array for c in self.piper.synthesize(text)])
+                    self.play_q.put((audio, self.piper.config.sample_rate))
+                elif lang == "sv":
                     subprocess.run(["say", "-v", config.SV_VOICE, text], check=False)
                 elif self.kokoro:
                     audio, sr = self.kokoro.create(text, voice=config.KOKORO_VOICE,

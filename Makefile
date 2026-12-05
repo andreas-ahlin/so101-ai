@@ -22,3 +22,4 @@ run-policy: ; $(LR)/lerobot-record $(ROBOT) --dataset.repo_id=$(HF_USER)/eval_$(
 view:       ; $(LR)/python scripts/teleop_view.py
 models:     ; PYTHONPATH=. $(LR)/python scripts/list_models.py
 copilot:    ; PYTHONPATH=. $(LR)/python scripts/run_copilot.py
+copilot-sv: ; LANGS=sv WHISPER_MODEL=KBLab/kb-whisper-small PYTHONPATH=. $(LR)/python scripts/run_copilot.py

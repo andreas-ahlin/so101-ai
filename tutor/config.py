@@ -22,7 +22,10 @@ WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small.en")  # local CPU; "base.en" i
 
 TTS_VOICE = os.getenv("TTS_VOICE", "Samantha")  # macOS voice; `say -v ?` lists them
 LANGS = tuple(os.getenv("LANGS", "en").split(","))  # spoken languages; LANGS=en,sv needs WHISPER_MODEL=small
-SV_VOICE = os.getenv("SV_VOICE", "Alva")  # macOS Swedish voice (Kokoro has none)
+SV_VOICE = os.getenv("SV_VOICE", "alma")  # Piper Swedish voice in models/: alma, lisa or nst
+REPLY_RULE = {"en": "Always reply in English, even if the book is in another language.",
+              "sv": "Always reply in Swedish (svenska), even if the book is in another language."}.get(
+    LANGS[0] if len(LANGS) == 1 else "", "Reply in the language of the student's latest message (English or Swedish).")
 
 _models = os.path.join(os.path.dirname(DATA_DIR), "models")
 KOKORO_MODEL = os.path.join(_models, "kokoro-v1.0.onnx")
