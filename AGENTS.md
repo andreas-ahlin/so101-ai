@@ -106,3 +106,16 @@ in `session.PHRASES`. Mixed mode (`LANGS=en,sv`, multilingual `small`) was bad: 
 - Lower VAD end-silence (currently ~0.6 s), overlap STT with VLM prep, cloud TTS (ElevenLabs/OpenAI) if the voice must sound more natural.
 - Tune the SOLVED detection and search thresholds on real sessions; consider a different VLM if handwriting is misread.
 - Credits/keys were provided by the hackathon organisers; revoke the Nebius key after the event.
+
+## Board audio (mic + speaker on the Atech board)
+
+- Firmware `atech/robot_arm/project.yaml`: microphone on ports 13/14, speaker on ports 10/11, plus custom code.
+  Mic: actions `mic_start`/`mic_stop`, event `mic_pcm` (base64 int16, 16 kHz, 960 samples = 60 ms).
+  Speaker: `speak_push` (base64 PCM, <=3200 bytes, rejects with "full" when its 2 s ring is full), `speak_stop`,
+  `speak_volume`; a FreeRTOS task drains the ring so arm commands are never blocked.
+- Enable with `AUDIO_BACKEND=atech` in `.env` (default `computer`). Reflash after firmware changes:
+  `cd atech/robot_arm && atech build . && atech upload .` (12 V connected, close Web Serial tabs / `atech monitor`).
+- Only one process can hold the board's USB port. `tutor/atech_hub.py`: the main process owns the `Hub`; the arm
+  subprocess (`tutor.mirror.run_remote`, spawn context) uses a `RemoteBoard` over a pipe. `AtechAudio` bridges mic
+  events into `Listener.feed()` and resamples/chunks TTS into `speak_push`.
+- Status: firmware compiles and Python is unit-tested with a fake board; NOT yet verified on hardware.

@@ -11,18 +11,24 @@ from .arm import Bus, Follower
 from .config import ATECH_PORT, FOLLOWER_BACKEND, LEADER_PORT
 
 
-def make_follower():
-    if FOLLOWER_BACKEND == "atech":
+def make_follower(board=None):
+    if board is not None or FOLLOWER_BACKEND == "atech":
         from .atech_arm import AtechFollower
-        return AtechFollower(ATECH_PORT)
+        return AtechFollower(ATECH_PORT, board=board)
     return Follower()
 
 
-def main():
+def run_remote(conn):
+    """Entry for a child process of the tutor, which owns the Atech board and serves it over `conn`."""
+    from .atech_hub import RemoteBoard
+    main(RemoteBoard(conn))
+
+
+def main(board=None):
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    leader, follower = Bus(LEADER_PORT), make_follower()
+    leader, follower = Bus(LEADER_PORT), make_follower(board)
     follower.enable()
     start = leader.read_all()
     if None not in start:

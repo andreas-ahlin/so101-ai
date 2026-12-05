@@ -4,3 +4,76 @@ modules_path: ./my_modules
 modules:
   - {id: robot_arm, instance: robot_arm, port: 3, swap_lines: true}
   - {id: power_jack, instance: power, port: 2}    # picture only: no firmware
+  - {id: speaker, instance: speaker, ports: [10, 11]}
+  - {id: microphone, instance: microphone, ports: [13, 14]}
+code:
+  globals: |
+    #include <mbedtls/base64.h>
+    // Audio bridge for the tutor: 16 kHz mono int16 both ways, base64 inside the JSON lines.
+    //  mic:  action mic_start / mic_stop, event key mic_pcm (960 samples = 60 ms per event)
+    //  spk:  action speak_push (base64 PCM, copied into a ring and played by a task, so the
+    //        arm commands are never blocked), speak_stop, speak_volume
+    static const uint32_t MIC_RING = 8192;
+    static int16_t micRing[MIC_RING];
+    static volatile uint32_t micHead = 0, micTail = 0;
+    static volatile bool micOn = false;
+    static void onMic(const int16_t* s, int n, void*) {
+        if (!micOn) return;
+        for (int i = 0; i < n; i++) {
+            uint32_t h = micHead;
+            if (h - micTail >= MIC_RING) break;
+            micRing[h % MIC_RING] = s[i];
+            micHead = h + 1;
+        }
+    }
+    static const uint32_t SPK_RING = 32768;
+    static int16_t spkRing[SPK_RING];
+    static volatile uint32_t spkHead = 0, spkTail = 0;
+    static void spkTask(void*) {
+        int16_t buf[256];
+        for (;;) {
+            uint32_t avail = spkHead - spkTail;
+            if (avail == 0) { vTaskDelay(pdMS_TO_TICKS(5)); continue; }
+            int n = avail > 256 ? 256 : (int)avail;
+            for (int i = 0; i < n; i++) buf[i] = spkRing[(spkTail + i) % SPK_RING];
+            speaker.writeSamples(buf, n);   // blocks while the DMA drains, in this task only
+            spkTail += n;
+        }
+    }
+  setup: |
+    microphone.onAudio(onMic, nullptr);
+    speaker.setVolume(0.8f);
+    xTaskCreatePinnedToCore(spkTask, "spk", 4096, nullptr, 1, nullptr, 0);
+  loop: |
+    if (atech_action == "mic_start") { micTail = micHead; micOn = true; atechDone(); }
+    else if (atech_action == "mic_stop") { micOn = false; atechDone(); }
+    else if (atech_action == "speak_stop") { spkTail = spkHead; atechDone(); }
+    else if (atech_action == "speak_volume") { speaker.setVolume(atech_value.toFloat()); atechDone(); }
+    else if (atech_action == "speak_push") {
+        static uint8_t pcm[3200];
+        size_t n = 0;
+        int rc = mbedtls_base64_decode(pcm, sizeof(pcm), &n, (const unsigned char*)atech_value.c_str(), atech_value.length());
+        int samples = (int)(n / 2);
+        if (rc != 0) atechFail("bad base64");
+        else if (SPK_RING - (spkHead - spkTail) < (uint32_t)samples) atechFail("full");
+        else {
+            const int16_t* p = (const int16_t*)pcm;
+            uint32_t h = spkHead;
+            for (int i = 0; i < samples; i++) spkRing[(h + i) % SPK_RING] = p[i];
+            spkHead = h + samples;
+        }
+        atechDone();
+    }
+    if (micOn && micHead - micTail >= 960) {
+        static int16_t blk[960];
+        static unsigned char b64[1400];
+        uint32_t t = micTail;
+        for (int i = 0; i < 960; i++) blk[i] = micRing[(t + i) % MIC_RING];
+        micTail = t + 960;
+        size_t outLen = 0;
+        mbedtls_base64_encode(b64, sizeof(b64) - 1, &outLen, (const unsigned char*)blk, sizeof(blk));
+        b64[outLen] = 0;
+        Serial.print("{\"type\":\"event\",\"payload\":{\"event_type\":\"audio\",\"key\":\"mic_pcm\",\"value\":\"");
+        Serial.print((const char*)b64);
+        Serial.println("\"}}");
+    }

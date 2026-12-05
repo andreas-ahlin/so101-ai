@@ -69,24 +69,36 @@ class Listener:
     MIN_BLOCKS = 13       # ignore blips shorter than ~0.4 s
     MAX_BLOCKS = 1000     # 30 s cap
 
-    def __init__(self):
+    def __init__(self, board_audio=None):
+        """board_audio: an AtechAudio to take the mic from the Atech board instead of this computer."""
         self.q = queue.Queue()
         self.muted = threading.Event()
         self.level = 0.0
         self.floor = None
-        self.stream = sd.InputStream(samplerate=RATE, channels=1, dtype="int16",
-                                     blocksize=BLOCK, callback=self._cb)
+        self.board_audio = board_audio
+        self.stream = None if board_audio else sd.InputStream(
+            samplerate=RATE, channels=1, dtype="int16", blocksize=BLOCK, callback=self._cb)
 
     def _cb(self, data, *_):
+        self.feed(data[:, 0].copy())
+
+    def feed(self, block):
+        """One BLOCK of int16 mono 16 kHz audio."""
         if not self.muted.is_set():
-            self.q.put(data[:, 0].copy())
+            self.q.put(block)
 
     def start(self):
-        self.stream.start()
+        if self.board_audio:
+            self.board_audio.start_mic(self)
+        else:
+            self.stream.start()
 
     def stop(self):
-        self.stream.stop()
-        self.stream.close()
+        if self.board_audio:
+            self.board_audio.stop_mic()
+        else:
+            self.stream.stop()
+            self.stream.close()
 
     def mute(self):
         self.muted.set()
@@ -131,7 +143,8 @@ class Speaker:
     """Speaks sentences in order. Kokoro (local neural TTS) when its model files exist, else macOS `say`.
     Synthesis and playback run on separate threads so the next sentence is ready as one finishes."""
 
-    def __init__(self):
+    def __init__(self, board_audio=None):
+        self.board_audio = board_audio  # play through the Atech board's speaker instead of this computer's
         self.kokoro = None
         if os.path.exists(config.KOKORO_MODEL) and os.path.exists(config.KOKORO_VOICES):
             from kokoro_onnx import Kokoro
@@ -171,8 +184,11 @@ class Speaker:
         while True:
             audio, sr = self.play_q.get()
             try:
-                sd.play(audio, sr)
-                sd.wait()
+                if self.board_audio:
+                    self.board_audio.play(audio, sr)
+                else:
+                    sd.play(audio, sr)
+                    sd.wait()
             finally:
                 self.play_q.task_done()
 
